@@ -6,7 +6,6 @@ import { Bodies, You } from './render/Bodies';
 import { B, Bursts, HOLD } from './render/Burst';
 import { COSMOS_STEP } from './render/Cosmos';
 import { Echo, Round } from './render/Endless';
-import { Giants } from './render/Giants';
 import { Filament, Strand } from './render/Filament';
 import { G, Glints } from './render/Glints';
 import { Heaven } from './render/Heaven';
@@ -17,6 +16,7 @@ import { Motes } from './render/Motes';
 import { Night } from './render/Night';
 import { Mask, Shade, cold } from './render/Others';
 import { Post } from './render/Post';
+import { Cord, Grains, Kin, Leap, Self, TINTS, WIDE } from './render/Sizes';
 import { Sky } from './render/Sky';
 import { TILE, nearX, nearY } from './render/tile';
 import { ROWS_MAX, Trails } from './render/Trails';
@@ -28,12 +28,12 @@ const MAX_PIXELS = 2560 * 1440 * 1.15;
 const KIND: Record<Kind, number> = { kin: 0, heavy: 1, swift: 2, sleeper: 3, other: 0 }; const GIFT = 4;
 const RED: RGB = [1, 0.42, 0.12], COLD: RGB = [0.6, 0.76, 1], ROSE: RGB = [1, 0.4, 0.58], SILVER: RGB = [0.8, 0.88, 1], ROSY: RGB = [1, 0.55, 0.68];
 
-/** the colour of the world, act by act, for every level */
+/** the colour of the world, act by act, for every level; the last is the trial */
 const ACTS = [[0.56, 0.47, 0.62, 0.74, 0.93, 0.09], [0.60, 0.56, 0.66, 0.74, 0.62, 0.09], [0.70, 0.64, 0.76, 0.68, 0.80, 0.09], [0.50, 0.55, 0.47, 0.60, 0.52, 0.09],
-  [0.78, 0.52, 0.86, 0.66, 0.92, 0.09], [0.55, 0.50, 0.60, 0.46, 0.66, 0.09], [0.03, 0.05, 0.01, 0.07, 0.98, 0.09], [0.09, 0.08, 0.60, 0.66, 0.75, 0.72]], TITLE = [0.56, 0.62, 0.70, 0.50, 0.78, 0.55, 0.03, 0.09];
+  [0.78, 0.52, 0.86, 0.66, 0.92, 0.09], [0.55, 0.50, 0.60, 0.46, 0.66, 0.09], [0.62], [0.09, 0.08, 0.60, 0.66, 0.75, 0.72], [0.03, 0.05, 0.01, 0.07, 0.98, 0.09]], TITLE = [0.56, 0.62, 0.70, 0.50, 0.78, 0.55, 0.62, 0.09, 0.03];
 export interface RendererOptions { dpr?: number; adaptive?: boolean }
 /** what the eye remembers of a body */
-interface Mem { row: number; fall: number; held: number; near: number; lean: number; dx: number; dy: number; sp: number; seed: number; show: number; seen: boolean; seenK: number; old: number; b: Body; px: number; py: number; vx: number; vy: number }
+interface Mem { row: number; fall: number; held: number; near: number; lean: number; dx: number; dy: number; sp: number; seed: number; show: number; seen: boolean; seenK: number; old: number; form: number; daze: number; b: Body; px: number; py: number; vx: number; vy: number }
 /** … and of a loop */
 interface Pit { row: number; h: Hollow; ext: number; seed: number; t: number; done: number; suck: number; seen: boolean; warm: number; c: RGB }
 
@@ -72,7 +72,11 @@ export class Renderer implements RendererLike {
   /** you are the dark ones */
   private darkK = 0; private isDark = false; private passT = 9; private passAt: Vec = { x: 0, y: 0 }; private bladePhase = 0;
   /** larger: how large you are as the sky shows it, what everything shrinks to */
-  private cosK = 0; private cosAt = -1; private cosX = 0; private cosY = 0; private offerK = 0; private giants: Giants; private grows = false;
+  private cosK = 0; private cosAt = -1; private cosX = 0; private cosY = 0; private offerK = 0; private grows = false;
+  /** … and what everything is at this size (0 dust … 5 everything), how far you have unfolded into it; the leap to the next */
+  private kin: Kin; private grains: Grains; private self: Self; private cord: Cord; private leap: Leap; private form = 0; private formS = -1; private unfold = 1; private roll = 0; private forms = new WeakMap<Bead, number>();
+  /** mirror: the twin is as much you as the head is; how near the two lines are to joining */
+  private twins = false; private joinK = 0; private shot2 = new Strand(); private shards2: Shards; private rag2: Filament; private fire2: Blaze;
   private ray = new THREE.Vector3(); private origin = new THREE.Vector3(); private dir: Vec = { x: 1, y: 0 }; private tmp: Vec = { x: 0, y: 0 };
 
   constructor(canvas: HTMLCanvasElement, opt: RendererOptions = {}) {
@@ -82,10 +86,11 @@ export class Renderer implements RendererLike {
     this.type = half ? THREE.HalfFloatType : THREE.UnsignedByteType; this.adaptive = opt.adaptive ?? true; this.dpr = opt.dpr ?? Math.min(globalThis.devicePixelRatio || 1, 2); this.hdr = rt(4, 4, this.type);
     const f = this.frame; this.sky = new Sky(f, this.type); this.post = new Post(this.type); const s = this.sky.u; s.uLens.value.set(0, 0, 1e-6, 0); s.uSeed.value = 5.31; s.uNeb.value = 0.85; s.uStars.value = 0.62; s.uTrails.value = 0; this.sky.arcs.visible = false;
     this.heaven = new Heaven(f, 3); this.rivals = [0, 1].map(() => { const st = new Strand(); return { id: -1, strand: st, shade: new Shade(f, st, 9.8), mask: new Mask(f, 12.6), k: 0, seen: false, rings: 0, crack: 9, tell: 0, phase: 0, quiet: 0, c: [0.5, 0.6, 1] as RGB, x: 0, y: 0, dx: 1, dy: 0, held: 0, beads: 0, fly: -1 }; }); this.scrapShade = new Shade(f, this.scrap, 9.8); this.night = new Night(f, this.strand, this.type); this.well = new Well(f, 6.7); this.round = new Round(f, s, this.ringed, 11.5, this.type); this.echo = new Echo(f, this.strand, this.type); s.uEcho.value = this.echo.target.texture;
-    this.loops = new Loops(f, this.strand, this.rivals.map((q) => q.strand), this.type, { area: 5, well: 7, line: 13 }); this.trails = new Trails(f, 6); this.lines = new Lines(f, 9); this.bodies = new Bodies(f, 9.5); this.giants = new Giants(f, 9.2); this.hint = new Hint(f, 9.6);
-    this.rag = new Filament(f, this.torn, 10); this.twin = new Filament(f, this.strand, 10, { mirror: true, width: 0.62, gain: 0.8, tint: ROSE, own: 0 }); this.line = new Filament(f, this.strand, 11); this.whips = new Lines(f, 12, 12); this.glints = new Glints(f, 12.5); this.fire = new Blaze(f, 12.7); this.shards = new Shards(f, this.shot, 12.2); this.you = new You(f, 12.8); this.bursts = new Bursts(f, 14);
+    this.loops = new Loops(f, this.strand, this.rivals.map((q) => q.strand), this.type, { area: 5, well: 7, line: 13 }); this.trails = new Trails(f, 6); this.lines = new Lines(f, 9); this.bodies = new Bodies(f, 9.5); this.kin = new Kin(f, this.bodies.u, 9.2); this.hint = new Hint(f, 9.6);
+    this.rag = new Filament(f, this.torn, 10); this.twin = new Filament(f, this.strand, 10, { mirror: true, width: 0.62, gain: 0.8, tint: ROSE, own: 0 }); this.line = new Filament(f, this.strand, 11); this.whips = new Lines(f, 12, 12); this.glints = new Glints(f, 12.5); this.fire = new Blaze(f, 12.7); this.shards = new Shards(f, this.shot, 12.2); this.you = new You(f, 12.8); this.bursts = new Bursts(f, 14); this.cord = new Cord(f, this.strand, this.line.u, 10.8); this.grains = new Grains(f, 12.4); this.self = new Self(f, 12.9); this.leap = new Leap(f, 13);
+    this.shards2 = new Shards(f, this.shot2, 12.2); this.shards2.mesh.visible = false; this.rag2 = new Filament(f, this.torn, 10, { mirror: true }); this.rag2.group.visible = false; this.fire2 = new Blaze(f, 12.7); this.fire2.mesh.visible = false; this.scene.add(this.shards2.mesh, this.rag2.group, this.fire2.mesh);
     if (full) { this.motes = new Motes(f, 4, THREE.FloatType); this.scene.add(this.motes.mesh); this.motes.u.uSuck.value = s.uSuck.value; this.motes.u.uLight.value = this.night.target.texture; } s.uLight.value = this.night.target.texture;
-    const L = this.loops; this.scene.matrixWorldAutoUpdate = false; this.scene.add(this.sky.group, this.heaven.group, L.area, L.theirs, this.well.mesh, ...this.rivals.flatMap((q) => [q.shade.mesh, q.mask.mesh]), this.scrapShade.mesh, L.well, L.ever, L.outline, this.trails.mesh, this.lines.mesh, this.giants.mesh, this.bodies.mesh, this.hint.mesh, this.rag.group, this.twin.group, this.line.group, this.round.mesh, this.whips.mesh, this.shards.mesh, this.glints.mesh, this.fire.mesh, this.you.mesh, this.bursts.group);
+    const L = this.loops; this.scene.matrixWorldAutoUpdate = false; this.scene.add(this.sky.group, this.heaven.group, L.area, L.theirs, this.well.mesh, ...this.rivals.flatMap((q) => [q.shade.mesh, q.mask.mesh]), this.scrapShade.mesh, L.well, L.ever, L.outline, this.trails.mesh, this.lines.mesh, this.kin.mesh, this.bodies.mesh, this.hint.mesh, this.rag.group, this.twin.group, this.line.group, this.round.mesh, this.whips.mesh, this.shards.mesh, this.glints.mesh, this.fire.mesh, this.you.mesh, this.bursts.group, this.cord.mesh, this.grains.mesh, this.self.mesh, this.leap.mesh);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.ready = false; this.motes?.reset(); });
     this.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720);
   }
@@ -114,16 +119,18 @@ export class Renderer implements RendererLike {
     if (e.line.length < 4) return; const L = this.ringed; L.begin(e.line, e.line[0]!, [1, 0.8, 0.5]); L.end(); this.round.start(); const p = { x: 0, y: 0 }; for (let i = 0; i < 5; i++) { L.point((L.len * (i + 0.5)) / 5, p); this.bursts.embers(p.x, p.y, hue3(i * 0.19 + 0.05), 110, 3.4, 1.3, 0.05 * i); const q = { ...p }; this.later.push({ t: 0.05 + 0.05 * i, f: () => this.wave(q.x, q.y, 0.9) }); }
     this.bursts.add(B.flash, e.pos.x, e.pos.y, GOLD, 1.8, 1.4, 3.4); this.flash = Math.max(this.flash, 0.35); this.kick += 0.9; this.born = 1; this.motes?.u.uHot.value.set(1, 0.8, 0.5);
   }
+  /** mirror: the same place on your own line, if it happened to the twin's */
+  private mine(p: Vec): Vec { return this.twins && Math.hypot(p.x + this.me.x, p.y + this.me.y) < Math.hypot(p.x - this.me.x, p.y - this.me.y) ? { x: -p.x, y: -p.y } : p; }
   private wave(x: number, y: number, s: number): void { const i = this.hitI; this.hitI = (i + 1) % HITS; this.frame.uHits.value[i]!.set(x, y, 0, s); }
   private push(x: number, y: number, k: number): void { const l = Math.hypot(x, y) || 1; this.svx += (x / l) * k; this.svy += (y / l) * k; }
   onEvent(e: GameEvent): void {
     switch (e.type) {
       case 'snap': this.whipT = 0; this.whipA = { ...e.from }; this.whipB = { ...e.to }; this.motes?.leap(e.from.x, e.from.y, e.to.x, e.to.y); break;
-      case 'close': { const h = e.hollow, n = h.total; if (this.threaded) { this.threaded = false; this.bare = h.id; } if (h.theirs && n) this.theirsT = 0; if (n && !h.theirs) { this.kick -= 0.05 + 0.03 * Math.min(n, 10); this.motes?.u.uHot.value.set(...hue3(h.hue)); } break; }
+      case 'close': { const h = e.hollow, n = h.total; if (this.threaded) { this.threaded = false; this.bare = h.id; } if (h.theirs && n) this.theirsT = 0; if (h.joined && n) { const c = hue3(h.hue), at = h.poly[0]!; for (const m of [1, -1]) { this.bursts.add(B.flash, m * at.x, m * at.y, GOLD, 0.7, 0.6, 2.2); this.bursts.embers(m * at.x, m * at.y, c, 30, 2.6, 0.8); } this.wave(h.c.x, h.c.y, 0.7); } if (n && !h.theirs) { this.kick -= 0.05 + 0.03 * Math.min(n, 10); this.motes?.u.uHot.value.set(...hue3(h.hue)); } break; }
       case 'catch': { const c = hue3(e.hue), s = 0.42 + 0.03 * Math.min(e.n, 10); this.bursts.add(B.catch_, e.at.x, e.at.y, c, s, 0.45, 1.4); break; }
       case 'gather': this.birth(e.pos, e.n, e.hue, e.out, e.chain); break;
       case 'cut': {
-        const s = this.strand; if (s.n > 4) { this.torn.copy(s); this.tornT = 0; this.tornAt = s.arc(e.pos); const a = s.point(Math.max(0, this.tornAt - 0.1), { x: 0, y: 0 }), b = s.point(this.tornAt + 0.1, { x: 0, y: 0 }); this.bursts.add(B.cut, e.pos.x, e.pos.y, GOLD, 1, 0.9, 2.4, 0, Math.atan2(b.y - a.y, b.x - a.x) + 1.25); }
+        const s = this.strand; if (s.n > 4) { this.torn.copy(s); this.tornT = 0; this.tornAt = s.arc(this.mine(e.pos)); const a = s.point(Math.max(0, this.tornAt - 0.1), { x: 0, y: 0 }), b = s.point(this.tornAt + 0.1, { x: 0, y: 0 }); this.bursts.add(B.cut, e.pos.x, e.pos.y, GOLD, 1, 0.9, 2.4, 0, Math.atan2(b.y - a.y, b.x - a.x) + 1.25); }
         this.endHot = 1; this.bursts.embers(e.pos.x, e.pos.y, [1, 0.5, 0.18], 34 + Math.min(e.lost, 20) * 2, 3.4, 0.75, 0, 0.5); this.wave(e.pos.x, e.pos.y, 0.45); this.kick += 0.25; break;
       }
       case 'dust': this.bursts.add(B.pick, e.pos.x, e.pos.y, mix3(hue3(e.hue), GOLD, 0.6), 0.8, 0.4, 0.6); this.bursts.embers(e.pos.x, e.pos.y, [1, 0.8, 0.5], 7, 1.2, 0.5); break;
@@ -137,7 +144,7 @@ export class Renderer implements RendererLike {
           if (e.lost > 0 && this.strand.n > 4) { this.shot.copy(this.strand); this.shardT = 0; this.shards.show(this.shot.n); this.shards.u.uFromAt.value.set(e.pos.x, e.pos.y); }
           this.bursts.add(B.star, e.pos.x, e.pos.y, GOLD, 1.35, 2, 6); this.bursts.embers(e.pos.x, e.pos.y, [1, 0.6, 0.22], 150, 4.4, 1.2); this.bursts.embers(e.pos.x, e.pos.y, [0.8, 0.92, 1.2], 90, 3, 0.8); this.wave(e.pos.x, e.pos.y, 1.5); this.kick += 0.7; this.flash = Math.max(this.flash, 0.16); this.push(Math.random() - 0.5, Math.random() - 0.5, 6); break;
         }
-        this.painT = 0; this.blazeK = 0; if (e.lost > 0 && this.strand.n > 4) { this.shot.copy(this.strand); this.shardT = 0; this.shards.show(this.shot.n); this.shards.u.uFromAt.value.set(e.pos.x, e.pos.y); }
+        this.painT = 0; this.blazeK = 0; if (e.lost > 0 && this.strand.n > 4) { const q = this.mine(e.pos); this.shot.copy(this.strand); this.shardT = 0; this.shards.show(this.shot.n); this.shards.u.uFromAt.value.set(q.x, q.y); if (this.twins) { this.shot2.copy(this.strand); this.shot2.flip(); this.shards2.show(this.shot2.n); this.shards2.u.uFromAt.value.set(-q.x, -q.y); } }
         this.hurt = 0; const s = this.toScreen(e.pos); this.post.final.u.uHurt!.value.set(s.x / this.w, 1 - s.y / this.h, 0, 1); this.push(Math.random() - 0.5, Math.random() - 0.5, 12); this.kick += 0.6; this.bursts.add(B.hurt, e.pos.x, e.pos.y, RED, 1, 0.8, 4.2); this.bursts.embers(e.pos.x, e.pos.y, [1, 0.45, 0.2], 40, 4, 0.8); this.wave(e.pos.x, e.pos.y, 1); break; }
       case 'pick': this.bursts.add(B.pick, e.pos.x, e.pos.y, hue3(e.hue), 1, 0.45, 0.7); if (e.n > 2) this.bursts.embers(e.pos.x, e.pos.y, hue3(e.hue), Math.min(6 + e.n * 2, 40), 1.6, 0.5); break;
       case 'forget': this.bursts.add(B.forget, e.pos.x, e.pos.y, hue3(e.hue), 1, 0.62, 1.7); break;
@@ -183,7 +190,7 @@ export class Renderer implements RendererLike {
     for (const q of this.traps) { this.loops.drop(q.row); this.rows.push(q.row); } this.traps.length = 0; for (const q of this.rivals) { q.id = -1; q.k = 0; } this.scrapT = 9; this.wellHeat = 0; this.wellK = this.wellK > 0 && this.level === 2 ? 1 : 0;
     this.bursts.clear(); this.later.length = 0; this.flicks.length = 0; for (const h of this.frame.uHits.value) h.z = 99; this.broken = false; this.lit = -1;
     this.hurt = this.hold = this.tornT = this.whipT = this.painT = this.shardT = this.floodT = 9; this.blazeK = this.drain = this.iris = this.overK = this.one = this.flash = this.danger = this.slowK = this.blink = this.warmth = this.chordOn = this.outK = this.full = this.rise = this.endHot = this.gifts = this.born = this.hintA = 0;
-    this.threaded = false; this.bare = -1; this.passT = 9; this.back = 0; this.cosAt = -1; this.cosX = this.cosY = 0; this.round.u.uAge.value = 9;
+    this.threaded = false; this.bare = -1; this.passT = 9; this.back = 0; this.cosAt = this.formS = -1; this.unfold = 1; this.leap.u.uG.value.z = 9; this.cosX = this.cosY = 0; this.round.u.uAge.value = 9;
     this.kick = this.sx = this.sy = this.svx = this.svy = this.camK = this.camV = 0; this.lx = this.ly = 0;
   }
   /** the reward: a pop for one, a dawn for many */
@@ -214,10 +221,10 @@ export class Renderer implements RendererLike {
     S.uLeft.value.set(W[0], W[1], W[2]).multiplyScalar(0.17); S.uRight.value.set(W[2] * 0.55 + W[0] * 0.25, W[0] * 0.18 + W[1] * 0.25, W[1] * 0.45 + W[2] * 0.6 + 0.15).multiplyScalar(0.17);
     S.uDim.value = (1 - 0.6 * smooth(0.3, 1, o)) * (1 - 0.55 * this.overK) * (1 - 0.5 * (this.floodT < 0.45 ? 1 - this.floodT / 0.45 : down ? this.drain : 0)); if (this.cosK > 0) S.uDim.value *= (1 - 0.5 * this.offerK * this.cosK) * (1 + 1.1 * smooth(0.3, 1, o) * this.cosK); S.uPar.value.set(this.lx * 0.12, this.ly * 0.12); S.uOpenSky.value = view.phase === 'title' ? 0.1 : 0.55; this.loops.u.uHue.value.set(W[0], W[1], W[2]);
 
-    this.lines.begin(); this.whips.begin(); this.glints.b.begin();
-    this.full = damp(this.full, play && view.full >= 1 ? 1 : 0, 7, dt); this.rise = damp(this.rise, play ? clamp(view.full) : 0, 5, dt); this.gifts = damp(this.gifts, view.gifts.includes('elsewhere') && play ? 1 : 0, 4, dt);
+    this.lines.begin(); this.whips.begin(); this.glints.b.begin(); this.grains.b.begin();
+    this.full = damp(this.full, play && view.full >= 1 ? 1 : 0, 7, dt); this.rise = damp(this.rise, play ? clamp(view.full) : 0, 5, dt); this.twins = view.twist === 'mirror'; this.gifts = damp(this.gifts, (this.twins || view.gifts.includes('elsewhere')) && play ? 1 : 0, this.twins ? 9 : 4, dt);
     this.drawn(view, dt, play, fade); this.dark(view, dt, fade, o); this.sun(view, dt, gt, o); this.others(view, dt, fade); this.pitfall(view, gt); this.crowd(view, dt, gt, fade); this.jewels(view, dt, (1 - smooth(0, 0.08, o)) * (1 - smooth(0, 0.6, this.overK))); this.stars(view, o); this.burning(view, dt, play, fade); this.lights(view, dt, play, fade);
-    this.lines.end(); this.whips.end(); this.glints.b.end(this.glints.mesh); this.bursts.update(dt * tf); this.lens(view); this.round.update(this.gl, dt * Math.max(tf, 0), (1 - smooth(0.1, 0.5, o)) * (TILE.on ? 1 : 0));
+    this.lines.end(); this.whips.end(); this.glints.b.end(this.glints.mesh); this.grains.b.end(this.grains.mesh); this.bursts.update(dt * tf); this.lens(view); this.round.update(this.gl, dt * Math.max(tf, 0), (1 - smooth(0.1, 0.5, o)) * (TILE.on ? 1 : 0));
 
     if (this.motes) { const m = this.motes.u; m.uTint.value.set(W[0], W[1], W[2]); m.uGain.value = (1 - 0.8 * smooth(0.2, 0.8, o)) * (1 - 0.6 * this.overK); m.uMe.value.set(this.me.x, this.me.y, head.vel.x * fade * 0.6, head.vel.y * fade * 0.6); this.motes.place(19600); m.uWay.value = tf < 0 ? -1 : 1; if (dt > 0) this.motes.step(this.gl, this.still ? dt * Math.abs(tf) : dt * (0.35 + 0.65 * slow)); }
 
@@ -252,7 +259,17 @@ export class Renderer implements RendererLike {
       this.cosAt = damp(was, to, o > 0 ? 30 : 7, dt); const z = Math.pow(COSMOS_STEP, was - this.cosAt); this.cosX = this.me.x + (this.cosX - this.me.x) * z; this.cosY = this.me.y + (this.cosY - this.me.y) * z; const l = Math.hypot(this.cosX, this.cosY); if (l > 9) { this.cosX *= 9 / l; this.cosY *= 9 / l; }
       if (K && dt > 0 && Math.abs(z - 1) > 1e-5) K.set(z, (1 - z) / dt); }
     { const C = this.sky.cosmos.u.uCalm.value; let g: Body | null = null; for (const b of v.bodies) if (b.size > 1.8 && b.falling < 0 && (!g || b.size > g.size)) g = b; const near = 1 - smooth(0.1, 0.5, o); C[0]!.set(this.me.x, this.me.y, 0.8, 0.86 * near); if (g) C[1]!.set(g.pos.x, g.pos.y, g.size * SIZE[g.kind], 0.86 * near); else C[1]!.w = 0; }
+    this.become(v, dt);
     this.sky.cosmos.set(this.cosX, this.cosY, Math.max(this.cosAt, 0), this.cosK);
+  }
+  /** one size further: the ring round the old world closes, and you unfold as the next thing */
+  private become(v: View, dt: number): void {
+    const L = this.leap.u, G = L.uG.value, on = this.grows && v.phase !== 'title', u = on && v.act < 5 ? clamp(((v.scale ?? 0) - v.act - 0.98) / 0.02) : 0, me = this.me; G.z += dt;
+    if (this.formS < 0 || u <= 0 || !on) this.form = v.act; else if (u > 0.97 && this.form === v.act) { this.form = v.act + 1; this.formS = this.form - 0.35; this.unfold = 0; G.z = 0; L.uNext.value.set(...TINTS[this.form]!); this.wave(me.x, me.y, 1.7); this.kick += 1; this.flash = Math.max(this.flash, 0.3); this.bursts.embers(me.x, me.y, TINTS[this.form]!, 130, 4.4, 1.5); }
+    const closing = u > 0 && this.form === v.act; if (closing) { L.uFrom.value.set(...TINTS[v.act]!); L.uNext.value.set(...TINTS[v.act + 1]!); G.x = 4 * u; G.y = smooth(0, 0.12, u) * (1 - smooth(0.88, 1, u)); }
+    L.uAt.value.set(me.x, me.y, 15 * Math.pow(2, -5.6 * u), closing ? smooth(0, 0.08, u) : 0); this.leap.mesh.visible = closing || (on && G.z < 1.5);
+    this.formS = this.formS < 0 || Math.abs(this.formS - this.form) > 1 ? this.form : damp(this.formS, this.form, 9, dt); if (Math.abs(this.formS - this.form) < 0.004) this.formS = this.form; this.unfold = Math.min(1, this.unfold + dt / 0.7);
+    const sp = Math.hypot(v.head.vel.x, v.head.vel.y); this.roll += dt * (0.35 + 0.16 * sp); const n = Math.floor(this.formS), k = this.formS - n, e = this.unfold - 1; this.self.u.uF.value.set(n, k, 1 + 2.2 * e * e * e + 1.2 * e * e, this.roll); this.cord.uForm.value.x = n; this.cord.uForm.value.y = k; this.self.u.uGrew.value = clamp((v.scale ?? 0) - v.act);
   }
   /** what the last picture gets on top: glass, time backwards, the moment without any light */
   private grade(dt: number, o: number): void {
@@ -267,12 +284,19 @@ export class Renderer implements RendererLike {
     const late = on ? 1 - clamp(v.blaze / 0.5) : 0, beat = late > 0 ? (Math.sin(late * (26 + 22 * late)) > -0.1 ? 1 : 0.16) : 1, k = this.blazeK * beat * fade, u = this.fire.u, sp = clamp(Math.hypot(h.vel.x, h.vel.y) / 10);
     this.fire.mesh.visible = k > 0.004; u.uAt.value.set(h.pos.x, h.pos.y, this.dir.x, this.dir.y); u.uB.value.set(this.blazeLeft, k, sp, clamp(this.burned / 9)); this.line.u.uFire.value.set(k, 1.1 + 2.3 * this.blazeLeft);
     this.bodies.u.uFear.value = this.blazeK * (on ? 0.35 + 0.65 * smooth(0, 0.5, v.blaze) : 1);
+    { const w = this.fire2.u; this.fire2.mesh.visible = this.twins && k > 0.004; w.uAt.value.set(-h.pos.x, -h.pos.y, -this.dir.x, -this.dir.y); w.uB.value.copy(u.uB.value); this.fire2.place(); this.twin.u.uFire.value.set(this.twins ? k : 0, 1.1 + 2.3 * this.blazeLeft); this.shards2.mesh.visible = this.twins && this.shardT + dt < 0.72; this.shards2.u.uAge.value = this.shardT + dt; }
     this.fire.place(); this.shardT += dt; this.shards.mesh.visible = this.shardT < 0.72; this.shards.u.uAge.value = this.shardT;
     for (const s of v.sparks) { const c = hue3(s.hue), q = Math.hypot(s.vel.x, s.vel.y) || 1, l = Math.min(3 + q * 0.4, 7.4), a = smooth(0, 0.08, s.age) * fade; this.glints.b.set(0, s.pos.x, s.pos.y, 0.075, G.spark).set(1, c[0], c[1], c[2], 1.5 * a).set(2, 0, (s.vel.x / q) * l, (s.vel.y / q) * l, 0).next(); }
     // the run is lost: one ember, which leaves the middle to the words
     if (this.overK > 0.02) { const e = this.ember, up = e.y >= 0 ? 1 : -1, y = Math.abs(e.y) < 2.5 ? up * 2.5 : e.y; e.y += (y - e.y) * (1 - Math.exp(-dt * 0.9)); const br = 0.72 + 0.2 * Math.sin(t * 1.9) + 0.08 * Math.sin(t * 7.3); this.glints.b.set(0, e.x, e.y, 0.060, G.spark).set(1, 1, 0.36, 0.10, 0.95 * br * smooth(0.05, 0.6, this.overK)).set(2, 0, 0, 0, 0).next(); }
   }
 
+  /** mirror: how the two halves would join right now: from each light to the other's line, and at the place your head has to reach a mark */
+  private joining(v: View, dt: number, on: number): void {
+    const j = this.twins ? v.join : null, near = j && on > 0 ? 1 - smooth(1.5, 5, j.gap) : 0; this.joinK = damp(this.joinK, near * (j && j.count ? 1 : 0.35), 12, dt); if (!j || j.gap < 0.45 || on < 0.01) return;
+    const h = v.head.pos, dx = j.at.x - h.x, dy = j.at.y - h.y, L = Math.hypot(dx, dy) || 1, a = 0.3 / L, b = 1 - 0.12 / L, hot = j.count > 0, k = on * (hot ? 0.35 + 1.15 * near : 0.10 + 0.25 * near), c = hot ? GOLD : COLD; if (b <= a) return;
+    for (const m of [1, -1]) { this.lines.add(m * (h.x + dx * a), m * (h.y + dy * a), m * (h.x + dx * b), m * (h.y + dy * b), c, k, 0, 1.7, 1); this.glints.b.set(0, m * j.at.x, m * j.at.y, 0.085, G.end).set(1, c[0], c[1], c[2], k).set(2, hot ? 1 : 0, near, 0, 0).next(); }
+  }
   /** your lights go round you; a lost one leaves an empty ring */
   private lights(v: View, dt: number, play: boolean, fade: number): void {
     const n = Math.min(v.most, this.lamps.length), t = this.frame.uTime.value, first = this.lit < 0; if (first) this.lampN = n; this.lampN = damp(this.lampN, n, 5, dt); this.lampK = damp(this.lampK, play ? 1 : 0, 6, dt); this.lit = v.lives; if (this.lampK * fade < 0.01) return;
@@ -280,7 +304,7 @@ export class Renderer implements RendererLike {
       const q = this.lamps[i]!, on = i < v.lives; if (first) { q.on = on; q.t = 9; } else if (q.on !== on) { q.on = on; q.t = 0; } q.t += dt;
       const die = on ? 0 : clamp(1 - q.t / 0.65), flare = on ? Math.exp(-q.t * 3.5) : Math.exp(-q.t * 5) * 1.3 * smooth(0, 0.1, die), one = on && v.lives === 1 ? 0.5 + 0.5 * Math.sin(t * 3.4) : 1, a = t * 0.62 + (i * 6.2832) / this.lampN, Q = (this.isDark ? 0.62 : 0.42) + 0.09 * this.full, R = Q + 0.30 * (die > 0 ? 1 - die * die : 0);
       const ring = on ? 0 : 1 - die, x = v.head.pos.x, y = v.head.pos.y, k = this.lampK * fade; if (ring > 0.02) this.glints.b.set(0, x + Q * Math.cos(a), y + Q * Math.sin(a), 0.042, G.life).set(1, 0.72, 0.80, 0.95, k * ring).set(2, 0, 0, 0, 0).next();
-      if (on || die > 0) { const c: RGB = this.isDark ? (on ? [0.66, 0.86, 1.25] : [1, 0.72, 0.3]) : on ? [1, 0.84, 0.52] : [1, 0.34, 0.16]; this.glints.b.set(0, x + R * Math.cos(a), y + R * Math.sin(a), (this.isDark ? 0.072 : 0.042) * (1 + (v.lives === 1 && on ? 0.35 * one : 0)), G.life).set(1, c[0], c[1], c[2], k * (on ? smooth(0, 0.12, q.t) * (0.5 + 0.5 * one) : Math.pow(die, 0.8))).set(2, flare, 1, 0, 0).next(); }
+      if (on || die > 0) { const c: RGB = this.isDark ? (on ? [0.66, 0.86, 1.25] : [1, 0.72, 0.3]) : on ? [1, 0.84, 0.52] : [1, 0.34, 0.16]; this.glints.b.set(0, x + R * Math.cos(a), y + R * Math.sin(a), (this.isDark ? 0.072 : 0.042) * (1 + (v.lives === 1 && on ? 0.35 * one : 0)), G.life).set(1, c[0], c[1], c[2], k * (on ? smooth(0, 0.12, q.t) * (0.5 + 0.5 * one) : Math.pow(die, 0.8))).set(2, flare, 1, 0, 0).next(); if (this.twins && on) this.glints.b.set(0, -x - R * Math.cos(a), -y - R * Math.sin(a), 0.042, G.life).set(1, c[0], c[1], c[2], k * smooth(0, 0.12, q.t) * (0.5 + 0.5 * one)).set(2, flare, 1, 0, 0).next(); }
     }
   }
 
@@ -334,11 +358,11 @@ export class Renderer implements RendererLike {
 
   /** you, your line, and what a click would take */
   private drawn(v: View, dt: number, play: boolean, fade: number): void {
-    const s = this.strand, h = v.head, Y = this.you.b, title = v.phase === 'title', c = v.chord, flying = play && c.fly >= 0; const base: RGB = this.isDark ? [0.5, 0.72, 1.2] : [1, 0.62, 0.30];
+    const s = this.strand, h = v.head, Y = this.you.b, title = v.phase === 'title', c = v.chord, flying = play && c.fly >= 0; const base: RGB = this.isDark ? [0.5, 0.72, 1.2] : this.grows ? mix3([1, 0.62, 0.30], TINTS[this.form]!, 0.6) : [1, 0.62, 0.30], own = this.grows ? this.cosK : 0;
     s.begin(v.line, h.pos, base); for (const b of v.beads) { const w = this.was.get(b), i = s.near(b.pos.x, b.pos.y); if (!this.isDark && i >= 0 && s.off(i, b.pos.x, b.pos.y) < 0.16) s.dye(b.pos.x, b.pos.y, hue3(b.hue), (w ? 1.4 : 0) * Math.exp(-b.age * 3.5)); }
-    for (const b of v.bodies) if (b.lean > 0.02 && b.falling < 0) s.strain(b.pos.x, b.pos.y, b.kind === 'heavy' ? 0.25 + 0.75 * b.lean : 0.5 * b.lean, SIZE[b.kind] * (b.size ?? 1) * 0.9 + 0.08); s.end();
-    const u = this.line.u; const line = 1 - smooth(0, 0.06, this.one); const mend = this.shardT < 0.7 ? smooth(0.18, 0.62, this.shardT) : 1; u.uGain.value = fade * line * mend * (flying ? 1 + 0.7 * c.fly : 1); u.uTo.value = mend < 1 ? 0.3 + mend * (s.len + 0.3) : 1e5; /* it broke: it lights up again from you */ u.uFull.value = this.full; this.line.show(fade > 0.01); this.twin.show(this.gifts > 0.02 && fade > 0.01); this.twin.u.uGain.value = 0.8 * this.gifts * fade * line * mend; this.twin.u.uFull.value = this.full * 0.3;
-    this.tornT += dt; this.rag.show(this.tornT < 0.6); if (this.tornT < 0.6) { const k = this.tornT / 0.6, r = this.rag.u; r.uFrom.value = this.tornAt + (this.torn.len - this.tornAt) * (1 - Math.pow(1 - k, 2.2)); r.uGain.value = Math.pow(1 - k, 1.3) * fade; r.uHotEnd.value = 1 - k; }
+    for (const b of v.bodies) if (b.lean > 0.02 && b.falling < 0) s.strain(b.pos.x, b.pos.y, b.kind === 'heavy' ? 0.25 + 0.75 * b.lean : 0.5 * b.lean, SIZE[b.kind] * (b.size ?? 1) * 0.9 + 0.08); if (this.twins) for (const b of v.bodies) if (b.lean > 0.02 && b.falling < 0) s.strain(-b.pos.x, -b.pos.y, b.kind === 'heavy' ? 0.25 + 0.75 * b.lean : 0.5 * b.lean, SIZE[b.kind] * 0.9 + 0.08); s.end();
+    const u = this.line.u; const line = 1 - smooth(0, 0.06, this.one); const mend = this.shardT < 0.7 ? smooth(0.18, 0.62, this.shardT) : 1; u.uGain.value = fade * line * mend * (flying ? 1 + 0.7 * c.fly : 1); u.uTo.value = mend < 1 ? 0.3 + mend * (s.len + 0.3) : 1e5; /* it broke: it lights up again from you */ u.uFull.value = this.full; u.uWide.value = 1 + (WIDE[this.form]! - 1) * own; this.line.show(fade > 0.01); this.cord.show(fade > 0.01 ? own : 0); this.twin.show(this.gifts > 0.02 && fade > 0.01); this.twin.u.uGain.value = (this.twins ? 1 : 0.8) * this.gifts * fade * line * mend * (this.twins && flying ? 1 + 0.7 * c.fly : 1); this.twin.u.uFull.value = this.full * 0.3; this.twin.u.uWide.value = this.twins ? 0.95 : 0.62; this.twin.u.uOwn.value = this.twins ? 0.55 : 0; this.twin.u.uTo.value = this.twins ? u.uTo.value : 1e5;
+    this.tornT += dt; this.rag.show(this.tornT < 0.6); if (this.tornT < 0.6) { const k = this.tornT / 0.6, r = this.rag.u; r.uFrom.value = this.tornAt + (this.torn.len - this.tornAt) * (1 - Math.pow(1 - k, 2.2)); r.uGain.value = Math.pow(1 - k, 1.3) * fade; r.uHotEnd.value = 1 - k; const w = this.rag2.u; w.uFrom.value = r.uFrom.value; w.uGain.value = r.uGain.value; w.uHotEnd.value = 1 - k; } this.rag2.show(this.twins && this.tornT < 0.6);
 
     // your two ends
     const n = s.n, len = s.len, on = n > 2 && (play || title) ? smooth(0.5, 1.6, len) * fade * line * mend : 0, ex = n ? s.data[(n - 1) * 4]! : h.pos.x, ey = n ? s.data[(n - 1) * 4 + 1]! : h.pos.y, dx = h.pos.x - ex, dy = h.pos.y - ey, L = Math.hypot(dx, dy) || 1;
@@ -347,7 +371,8 @@ export class Renderer implements RendererLike {
     const area = this.loops.u.uChord.value; area.set((0.05 + 0.95 * this.chordOn) * on * (play ? 1 : 0), this.warmth, this.outK, clamp((c.count - 1) / 7));
     if (this.isDark) { area.x = 0; this.blade(c.ready, c.count, dt, on, fade); } else if (this.darkK > 0 || this.bladePhase > 0) { this.bladePhase = 0; this.loops.rival(0, this.strand, 0); }
     const ink = this.isDark ? ([0.75, 0.9, 1.2] as RGB) : mix3(mix3(COLD, this.world, 0.25), GOLD, this.warmth);
-    if (play && on > 0.01 && L > 0.7 && !flying) for (const m of this.gifts > 0.05 ? [1, -1] : [1]) { const a = 0.22 / L, b = 1 - 0.36 / L; this.lines.add(m * (ex + dx * a), m * (ey + dy * a), m * (ex + dx * b), m * (ey + dy * b), m > 0 ? ink : ROSY, (0.07 + 0.20 * this.chordOn + 0.95 * this.warmth) * on * (m > 0 ? 1 : 0.55 * this.gifts), 0, 1.05 + 0.35 * this.warmth, 1); }
+    if (play && on > 0.01 && L > 0.7 && !flying) for (const m of this.gifts > 0.05 ? [1, -1] : [1]) { const a = 0.22 / L, b = 1 - 0.36 / L; this.lines.add(m * (ex + dx * a), m * (ey + dy * a), m * (ex + dx * b), m * (ey + dy * b), m > 0 ? ink : ROSY, (0.07 + 0.20 * this.chordOn + 0.95 * this.warmth) * on * (m > 0 ? 1 : (this.twins ? 0.9 : 0.55) * this.gifts) * (1 - 0.75 * this.joinK), 0, 1.05 + 0.35 * this.warmth, 1); }
+    this.joining(v, dt, play && !flying ? fade * line * mend : 0);
     if (on > 0.01 && !flying) { const e = mix3(mix3(ink, SILVER, 0.4 * (1 - this.warmth)), RED, this.isDark ? 0 : this.endHot); for (const m of this.gifts > 0.05 ? [1, -1] : [1]) this.glints.b.set(0, m * ex, m * ey, 0.066 * (m > 0 ? 1 : 0.75), G.end).set(1, ...(m > 0 ? e : ROSY), on * (0.45 + 0.4 * this.chordOn + 0.35 * this.warmth) * (m > 0 ? 1 : this.gifts)).set(2, this.warmth, title ? 0 : clamp(c.wait) * smooth(1.2, 2, len), 0, 0).next(); }
 
     // the far end comes to you
@@ -358,24 +383,27 @@ export class Renderer implements RendererLike {
     // the head
     const sp = Math.hypot(h.vel.x, h.vel.y); if (sp > 0.2) { const k = 1 - Math.exp(-dt * 20); this.dir.x += (h.vel.x / sp - this.dir.x) * k; this.dir.y += (h.vel.y / sp - this.dir.y) * k; const l = Math.hypot(this.dir.x, this.dir.y) || 1; this.dir.x /= l; this.dir.y /= l; }
     this.blink = damp(this.blink, v.safe > 0 && v.blaze <= 0 && play ? 1 : 0, 10, dt); this.you.u.uBlink.value = this.blink; this.you.u.uFull.value = this.full; this.you.u.uRise.value = this.rise; Y.begin();
-    if (fade > 0.01) { Y.set(0, h.pos.x, h.pos.y, YOU, fade).set(1, this.dir.x, this.dir.y, clamp(sp / 10), 0).set(2, this.world[0], this.world[1], this.world[2], 0).next(); if (this.gifts > 0.05) Y.set(0, -h.pos.x, -h.pos.y, YOU * 0.75, 0.7 * this.gifts * fade).set(1, -this.dir.x, -this.dir.y, clamp(sp / 10), 1).set(2, 1, 0.5, 0.6, 0).next(); } Y.end(this.you.mesh); if (TILE.on && play && fade > 0.01) { this.glints.b.set(0, h.pos.x, h.pos.y, 0.2, G.mark).set(1, 1, 0.88, 0.66, 0.75 * fade).set(2, 0, 0, 0, 0).next(); this.glints.b.alone(); }
-    const ht = v.hint; if (ht) { this.hintAt.x = ht.pos.x; this.hintAt.y = ht.pos.y; this.hintAt.r = ht.r; } this.hintA = damp(this.hintA, ht && play ? clamp(ht.a) : 0, 7, dt); const hu = this.hint.u; hu.uAt.value.set(this.hintAt.x, this.hintAt.y, this.hintAt.r, this.hintA); hu.uRun.value = (this.frame.uTime.value * 0.42) % 1; this.hint.place(); this.hint.mesh.visible = this.hintA > 0.01;
+    if (fade > 0.01) { Y.set(0, h.pos.x, h.pos.y, YOU, fade * (1 - 0.78 * own)).set(1, this.dir.x, this.dir.y, clamp(sp / 10), 0).set(2, this.world[0], this.world[1], this.world[2], 0).next(); if (this.gifts > 0.05) Y.set(0, -h.pos.x, -h.pos.y, YOU * (this.twins ? 1 : 0.75), (this.twins ? 1 : 0.7) * this.gifts * fade).set(1, -this.dir.x, -this.dir.y, clamp(sp / 10), 1).set(2, 1, 0.5, 0.6, 0).next(); } Y.end(this.you.mesh); this.self.mesh.visible = own * fade > 0.01; this.self.u.uAt.value.set(h.pos.x, h.pos.y, 0, own * fade); this.self.u.uW.value.set(this.dir.x, this.dir.y, clamp(sp / 10), this.blink); if (TILE.on && play && fade > 0.01) { this.glints.b.set(0, h.pos.x, h.pos.y, 0.2, G.mark).set(1, 1, 0.88, 0.66, 0.75 * fade).set(2, 0, 0, 0, 0).next(); this.glints.b.alone(); }
+    const ht = v.hint; if (ht) { this.hintAt.x = ht.pos.x; this.hintAt.y = ht.pos.y; this.hintAt.r = ht.r; } this.hintA = damp(this.hintA, ht && play ? clamp(ht.a) : 0, 7, dt); const hu = this.hint.u; hu.uAt.value.set(this.hintAt.x, this.hintAt.y, this.hintAt.r, this.hintA); hu.uRun.value = (this.frame.uTime.value * (this.twins ? 0.25 : 0.42)) % 1; hu.uTwo.value = this.twins ? 1 : 0; this.loops.u.uTwin.value = this.twins ? 1 : 0; this.hint.place(); this.hint.mesh.visible = this.hintA > 0.01;
   }
 
   private jewels(v: View, dt: number, fade: number): void {
     const J = this.glints.b, room = this.strand.len / Math.max(1, v.beads.length), size = 0.073 * clamp(0.35 + 0.65 * (room / 0.30), 0.42, 1);
     for (let i = v.beads.length - 1; i >= 0; i--) {
       const b = v.beads[i]!, c = this.isDark ? mix3(hue3(b.hue), [0.62, 0.82, 1.2], 0.72) : hue3(b.hue); let w = this.was.get(b); if (!w) { w = { x: b.pos.x, y: b.pos.y }; this.was.set(b, w); } const vx = dt > 0 ? nearX(b.pos.x - w.x) / dt : 0, vy = dt > 0 ? nearY(b.pos.y - w.y) / dt : 0, sp = Math.hypot(vx, vy); w.x = b.pos.x; w.y = b.pos.y;
-      const f = Math.exp(-b.age * 3.2), k = i / Math.max(v.beads.length, 14); J.set(0, b.pos.x, b.pos.y, size * (1 - 0.22 * k) * (1 + 0.45 * f), G.bead).set(1, c[0], c[1], c[2], fade).set(2, 0.75 * f, 0, 0, 0).next();
+      const f = Math.exp(-b.age * 3.2), k = i / Math.max(v.beads.length, 14);
+      if (this.grows) { let q = this.forms.get(b); if (q === undefined) { q = this.form; this.forms.set(b, q); } this.grains.b.set(0, b.pos.x, b.pos.y, size * 1.18 * (1 - 0.18 * k) * (1 + 0.45 * f), q).set(1, c[0], c[1], c[2], fade).set(2, (b.hue * 7.31 + i * 0.618) % 1, 0.75 * f, 0, 0).next(); }
+      else J.set(0, b.pos.x, b.pos.y, size * (1 - 0.22 * k) * (1 + 0.45 * f), G.bead).set(1, c[0], c[1], c[2], fade).set(2, 0.75 * f, 0, 0, 0).next(); if (this.twins && this.gifts > 0.05) J.set(0, -b.pos.x, -b.pos.y, size * (1 - 0.22 * k) * (1 + 0.45 * f), G.bead).set(1, c[0], c[1], c[2], fade * this.gifts).set(2, 0.75 * f, 0, 0, 0).next();
       if (sp > 5) { const q = Math.min((sp - 5) / 14, 1) * Math.min(1, 14 / v.beads.length), l = Math.min(sp * 0.35, 7); J.set(0, b.pos.x, b.pos.y, 0.062, G.spark).set(1, c[0], c[1], c[2], q * 0.8 * fade).set(2, 0, (vx / sp) * l, (vy / sp) * l, 0).next(); }
     }
     const t = this.frame.uTime.value; for (const l of v.loose) { const c = hue3(l.hue), life = clamp(l.life), low = 1 - clamp(life / 0.3), gut = low > 0 ? (1 - 0.5 * low) * (0.62 + 0.38 * Math.sin(t * (17 + 13 * low) + l.id * 2.1) * Math.sin(t * 7.7 + l.id)) : 1; J.set(0, l.pos.x, l.pos.y, 0.082 * (1 + 0.20 * Math.sqrt(Math.max(0, l.n - 1))), G.loose).set(1, c[0], c[1], c[2], smooth(0, 0.05, life) * fade).set(2, life, l.n, gut, (l.id * 0.618) % 1).next(); }
   }
 
   private crowd(v: View, dt: number, gt: number, fade: number): void {
-    const T = this.trails, D = this.bodies.b, me = this.me, W = this.giants.b; T.begin(gt); D.begin(); W.begin(); for (const m of this.mem.values()) m.seen = false;
+    const T = this.trails, D = this.bodies.b, me = this.me, W = this.kin.b; T.begin(gt); D.begin(); W.begin(); for (const m of this.mem.values()) m.seen = false;
     for (const b of v.bodies) {
-      let m = this.mem.get(b.id); if (!m) { const row = this.free.pop(); if (row === undefined) continue; m = { row, fall: 0, held: 0, near: 0, lean: 0, dx: 0, dy: 1, sp: 0, seed: ((b.id * 0.618) % 1 + 1) % 1, show: 1, seen: true, seenK: 1, old: 0, b, px: b.pos.x, py: b.pos.y, vx: 0, vy: 0 }; this.mem.set(b.id, m); T.reset(row, b.pos.x, b.pos.y, 0); }
+      let m = this.mem.get(b.id); if (!m) { const row = this.free.pop(); if (row === undefined) continue; m = { row, fall: 0, held: 0, near: 0, lean: 0, dx: 0, dy: 1, sp: 0, seed: ((b.id * 0.618) % 1 + 1) % 1, show: 1, seen: true, seenK: 1, old: 0, form: v.act - ((b.size ?? 1) < 0.6 ? 1 : 0), daze: 0, b, px: b.pos.x, py: b.pos.y, vx: 0, vy: 0 }; this.mem.set(b.id, m); T.reset(row, b.pos.x, b.pos.y, 0);
+        if (this.grows && b.stun > 0.4 && b.size < 1.7) { this.bursts.add(B.burn, b.pos.x, b.pos.y, [0.62, 0.8, 1.1], 0.38, 0.34, 1.2); this.bursts.embers(b.pos.x, b.pos.y, [0.6, 0.78, 1.1], 12, 2.4, 0.5); } /* it came off a giant */ }
       m.seen = true; m.b = b; m.show = 1; m.old += dt;
     }
     for (const [id, m] of this.mem) {
@@ -383,18 +411,19 @@ export class Renderer implements RendererLike {
       const gift = !!b.gift, r = gift ? 0.26 : SIZE[b.kind] * (b.size ?? 1), c = gift ? GOLD : hue3(b.hue), sp = Math.hypot(b.vel.x, b.vel.y);
       m.fall = damp(m.fall, falls ? 1 : 0, 24, dt); m.held = damp(m.held, b.held || falls ? 1 : 0, 14, dt); m.sp = damp(m.sp, sp, 12, dt); m.lean = damp(m.lean, b.lean, 14, dt);
       const ax = b.tell > 0 ? b.aim.x : b.vel.x, ay = b.tell > 0 ? b.aim.y : b.vel.y, al = Math.hypot(ax, ay); if (al > 0.05) { const k = 1 - Math.exp(-dt * 14); m.dx += (ax / al - m.dx) * k; m.dy += (ay / al - m.dy) * k; const l = Math.hypot(m.dx, m.dy) || 1; m.dx /= l; m.dy /= l; }
-      const tx = nearX(me.x - b.pos.x), ty = nearY(me.y - b.pos.y), tl = Math.hypot(tx, ty) || 1; m.near = damp(m.near, b.kind === 'sleeper' ? 0 : 1 - smooth(0.5, 2.6, tl), 8, dt);
-      const rival = b.kind === 'other', seen = Math.max(clamp(b.seen ?? 1), m.fall, v.phase === 'down' ? 0.6 * (1 - smooth(2.8, 4.4, tl)) : 0, 1 - this.nightK), whole = m.show * fade * (rival ? 0 : 1), z = b.size ?? 1, plain = this.grows && !gift, gk = plain && b.kind !== 'sleeper' ? smooth(1.25, 1.75, r / 0.26) : 0, grain = plain ? 1 - smooth(0.46, 0.64, z) : 0, show = whole * (1 - grain) * (1 - gk), dark = b.kind === 'sleeper' ? 0 : 1, spent = b.kind === 'swift' && b.stun > 0 ? 1 : clamp(b.stun * 2.5) * 0.6;
-      T.put(m.row, b.pos.x, b.pos.y, Math.max(m.fall * 2, this.bodies.u.uMine.value), Math.min(r, 0.6), show * b.born * seen * (1 - this.back) * (this.isDark ? 0.6 : 1), dark, this.isDark ? [1, 0.6, 0.24] : c); if (this.still) this.moves(b, m, r, dt, show);
-      if (gk > 0) W.set(0, b.pos.x, b.pos.y, r * (1 - 0.7 * m.fall), m.seed).set(1, tx / tl, ty / tl, m.held, m.near).set(2, c[0], c[1], c[2], whole * gk * smooth(0, 0.8, b.born) * (1 - 0.96 * m.fall)).set(3, this.frame.uTime.value * 0.03 * (m.seed > 0.5 ? 1 : -1) + m.seed * 6, b.dart ? 0.6 : b.tell, 0, 0).next();
-      if (grain > 0 && whole > 0) { const t = this.frame.uTime.value, w = 0.7 + 0.3 * Math.sin(t * (1.6 + m.seed * 2) + m.seed * 60), q = mix3(c, GOLD, 0.55); this.glints.b.set(0, b.pos.x, b.pos.y, 0.035 + r * 0.30, G.spark).set(1, q[0], q[1], q[2], 1.9 * w * grain * whole * b.born).set(2, 0, 0, 0, 0).next(); }
-      if (m.seen) D.set(0, b.pos.x, b.pos.y, r * (1 - 0.5 * m.fall), gift ? GIFT : KIND[b.kind]).set(1, m.dx, m.dy, clamp(m.sp / 8), m.held).set(2, c[0], c[1], c[2], b.born).set(3, spent, m.near, b.dart ? 0.6 : b.tell, show * (1 - 0.96 * m.fall)).set(4, tx / tl, ty / tl, clamp(b.kind === 'heavy' ? m.lean : m.lean * 0.5), m.seed + (b.was ? 2 + Math.round(100 * Math.exp(-m.old * 1.6)) : 0)).set(5, seen, 0, 0, 0).next(); m.seenK = seen;
+      const mir = this.mine(b.pos) === b.pos ? 1 : -1, tx = nearX(me.x * mir - b.pos.x), ty = nearY(me.y * mir - b.pos.y), tl = Math.hypot(tx, ty) || 1; m.near = damp(m.near, b.kind === 'sleeper' ? 0 : 1 - smooth(0.5, 2.6, tl), 8, dt);
+      const rival = b.kind === 'other', seen = Math.max(clamp(b.seen ?? 1), m.fall, v.phase === 'down' ? 0.6 * (1 - smooth(2.8, 4.4, tl)) : 0, 1 - this.nightK), whole = m.show * fade * (rival ? 0 : 1), z = b.size ?? 1, plain = this.grows && !gift, gk = plain && b.kind !== 'sleeper' ? smooth(1.25, 1.75, r / 0.26) : 0, grain = plain ? 1 - smooth(0.46, 0.64, z) : 0, kin = plain && b.kind !== 'sleeper', show = whole * (1 - grain), dark = b.kind === 'sleeper' ? 0 : 1, spent = b.kind === 'swift' && b.stun > 0 ? 1 : clamp(b.stun * 2.5) * 0.6;
+      T.put(m.row, b.pos.x, b.pos.y, Math.max(m.fall * 2, this.bodies.u.uMine.value), Math.min(r, 0.6), show * (1 - gk) * b.born * seen * (1 - this.back) * (this.isDark ? 0.6 : 1), dark, this.isDark ? [1, 0.6, 0.24] : c); if (this.still) this.moves(b, m, r, dt, show);
+      const daze = kin && z > 1.7 && b.stun > 0 ? clamp(b.stun / 1.7) : 0; if (daze > 0 && m.daze <= 0) { this.wave(b.pos.x, b.pos.y, 1.2); this.kick += 0.3; this.bursts.embers(b.pos.x, b.pos.y, [1, 0.7, 0.32], 70, 1.6 + r * 1.6, 0.8); } m.daze = daze;
+      if (kin && show > 0.004) W.set(0, b.pos.x, b.pos.y, r * (1 - 0.6 * m.fall), m.seed).set(1, tx / tl, ty / tl, m.held, m.near).set(2, c[0], c[1], c[2], show * (1 - 0.96 * m.fall)).set(3, this.frame.uTime.value * 0.09 * (m.seed > 0.5 ? 1 : -1) + m.seed * 6, b.dart ? 0.6 : b.tell, z > 1.7 ? 0 : spent, Math.max(m.form, 0)).set(4, m.dx, m.dy, clamp(m.sp / 8), b.born).set(5, b.kind === 'swift' ? 1 : 0, clamp(b.kind === 'heavy' ? m.lean : m.lean * 0.5), b.was ? 0.5 + 1.5 * Math.exp(-m.old * 1.6) : 0, daze).next();
+      if (grain > 0 && whole > 0) { const t = this.frame.uTime.value, w = 0.7 + 0.3 * Math.sin(t * (1.6 + m.seed * 2) + m.seed * 60), q = mix3(c, GOLD, 0.55); if (m.form >= 0) this.grains.b.set(0, b.pos.x, b.pos.y, 0.055 + r * 0.32, m.form).set(1, q[0], q[1], q[2], (0.85 + 0.3 * w) * grain * whole * b.born).set(2, m.seed, 0, 1, 0).next(); else this.glints.b.set(0, b.pos.x, b.pos.y, 0.035 + r * 0.30, G.spark).set(1, q[0], q[1], q[2], 1.9 * w * grain * whole * b.born).set(2, 0, 0, 0, 0).next(); }
+      if (m.seen && !kin) D.set(0, b.pos.x, b.pos.y, r * (1 - 0.5 * m.fall), gift ? GIFT : KIND[b.kind]).set(1, m.dx, m.dy, clamp(m.sp / 8), m.held).set(2, c[0], c[1], c[2], b.born).set(3, spent, m.near, b.dart ? 0.6 : b.tell, show * (1 - 0.96 * m.fall)).set(4, tx / tl, ty / tl, clamp(b.kind === 'heavy' ? m.lean : m.lean * 0.5), m.seed + (b.was ? 2 + Math.round(100 * Math.exp(-m.old * 1.6)) : 0)).set(5, seen, 0, 0, 0).next(); m.seenK = seen;
       if (falls && m.show > 0.05) { const l = Math.min(sp * 0.4, 7) / Math.max(sp, 1e-3); this.glints.b.set(0, b.pos.x, b.pos.y, 0.05 + r * 0.26, G.spark).set(1, c[0], c[1], c[2], 1.25 * m.fall * m.show * fade).set(2, 0, b.vel.x * l, b.vel.y * l, 0).next(); }
       if (!m.seen) continue;
       if (b.tell > 0) { const k = b.tell, L = 9; this.lines.add(b.pos.x + b.aim.x * r * 2, b.pos.y + b.aim.y * r * 2, b.pos.x + b.aim.x * L, b.pos.y + b.aim.y * L, RED, (0.35 + 1.9 * k * k) * fade * (0.45 + 0.55 * seen), 0, 0.6 + 3 * (1 - k) * (1 - k), 2); }
       if (b.mate > b.id) { const q = this.mem.get(b.mate); if (q?.seen) { const dx = nearX(q.b.pos.x - b.pos.x), dy = nearY(q.b.pos.y - b.pos.y), p = { x: b.pos.x + dx, y: b.pos.y + dy }, l = Math.hypot(dx, dy) || 1, a = Math.min((r * 1.05) / l, 0.45); this.lines.add(b.pos.x + dx * a, b.pos.y + dy * a, p.x - dx * a, p.y - dy * a, SILVER, (0.75 + 0.6 * Math.max(m.held, q.held)) * Math.min(b.born, q.b.born) * Math.min(seen, q.seenK) * fade, 0, 1.0, 6, m.seed); } }
     }
-    if (v.will && this.isDark && v.phase === 'play') this.wills(v, fade); T.end(); W.end(this.giants.mesh); D.end(this.bodies.mesh);
+    if (v.will && this.isDark && v.phase === 'play') this.wills(v, fade); T.end(); W.end(this.kin.mesh); D.end(this.bodies.mesh);
   }
   /** time stands: a hair of light says where each of them was going. Time runs back: light runs ahead of them, to where they came from */
   private moves(b: Body, m: Mem, r: number, dt: number, show: number): void {

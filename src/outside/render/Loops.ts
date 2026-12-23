@@ -26,7 +26,7 @@ export class Loops {
     this.tex = new THREE.DataTexture(this.data, N, ROWS, THREE.RGBAFormat, THREE.FloatType); this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.needsUpdate = true;
     this.mask = rt(4, 4, type); this.mask.samples = 4; this.soft = rt(4, 4, type); this.soft2 = rt(4, 4, type);
     const v4 = () => ({ value: Array.from({ length: ROWS }, () => new THREE.Vector4()) });
-    this.u = { uLoop: { value: this.tex }, uLine: { value: strand.tex }, uL: v4(), uM: v4(), uA: v4(), uB: v4(), uC: v4(), uMask: { value: this.mask.texture }, uSoft: { value: this.soft.texture }, uChord: { value: new THREE.Vector4() }, uHue: { value: new THREE.Vector3(1, 1, 1) } };
+    this.u = { uLoop: { value: this.tex }, uLine: { value: strand.tex }, uL: v4(), uM: v4(), uA: v4(), uB: v4(), uC: v4(), uMask: { value: this.mask.texture }, uSoft: { value: this.soft.texture }, uChord: { value: new THREE.Vector4() }, uHue: { value: new THREE.Vector3(1, 1, 1) }, /** mirror: the same on the other side */ uTwin: { value: 0 } };
     // winding numbers: every triangle of a fan counts +1 or -1, what is left is the inside, whatever the shape
     this.fan = new THREE.InstancedBufferGeometry(); this.fan.setAttribute('aV', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 2, 0]), 2)); this.fan.setIndex([0, 1, 2]); this.fan.instanceCount = N * ROWS; this.gChord = this.fan.clone() as THREE.InstancedBufferGeometry;
     const add = (m: THREE.RawShaderMaterial) => { m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; return m; };
@@ -34,7 +34,7 @@ export class Loops {
 in vec2 aV; flat out vec3 vK; uniform vec4 uA[${ROWS}];
 void main(){ int row = gl_InstanceID/${N}, i = gl_InstanceID%${N}; vec4 A = uA[row]; if (A.w <= .001) { gl_Position = vec4(2.,2.,2.,1.); return; } vec2 p = aV.x < .5 ? uL[row].xy : loopAt(row, aV.x < 1.5 ? i : i+1); vK = A.z > .5 ? vec3(0.,0.,A.w) : vec3(0.,A.w,0.); gl_Position = uVP*vec4(p,0.,1.); gl_Position.z = 0.; }`, /* glsl */ `flat in vec3 vK; void main(){ o = vec4(vK*(gl_FrontFacing ? 1. : -1.), 0.); }`)), 1);
     this.chordFan = mesh(this.gChord, add(copyMat(frame, this.u, this.cpLine, /* glsl */ `
-in vec2 aV; uniform sampler2D uLine; void main(){ int i = gl_InstanceID*2; vec2 p = texelFetch(uLine, ivec2(aV.x < .5 ? 0 : aV.x < 1.5 ? i : i+2, 0), 0).xy; gl_Position = uVP*vec4(p,0.,1.); gl_Position.z = 0.; }`, /* glsl */ `void main(){ o = vec4(gl_FrontFacing ? 1. : -1., 0., 0., 0.); }`)), 0);
+in vec2 aV; uniform sampler2D uLine; uniform float uTwin; void main(){ int i = gl_InstanceID; bool other = uTwin > .5 && i%2 == 1; i = uTwin > .5 ? (i/2)*2 : i*2; vec2 p = texelFetch(uLine, ivec2(aV.x < .5 ? 0 : aV.x < 1.5 ? i : i+2, 0), 0).xy; gl_Position = uVP*vec4(other ? -p : p,0.,1.); gl_Position.z = 0.; }`, /* glsl */ `void main(){ o = vec4(gl_FrontFacing ? 1. : -1., 0., 0., 0.); }`)), 0);
     this.rivalGeo = rivals.map(() => this.fan.clone() as THREE.InstancedBufferGeometry); this.rivalFans = rivals.map((st, i) => mesh(this.rivalGeo[i]!, add(sceneMat(frame, { uLine: { value: st.tex }, uS: this.uTheirs.uS[i]! }, /* glsl */ `
 in vec2 aV; uniform sampler2D uLine; void main(){ int i = gl_InstanceID*2; vec2 p = texelFetch(uLine, ivec2(aV.x < .5 ? 0 : aV.x < 1.5 ? i : i+2, 0), 0).xy; gl_Position = uVP*vec4(p,0.,1.); gl_Position.z = 0.; }`, /* glsl */ `uniform float uS; void main(){ o = vec4(0., 0., 0., gl_FrontFacing ? uS : -uS); }`)), 0));
     this.maskScene.matrixWorldAutoUpdate = false; this.maskScene.add(loops, this.chordFan, ...this.rivalFans);
@@ -62,9 +62,9 @@ void main(){
     this.well = mesh(this.gWell, copyMat(frame, this.u, this.cp, AT + /* glsl */ `
 in vec2 aV; out vec2 p; flat out vec4 vB, vC, vA; flat out vec4 vG; uniform vec4 uA[${ROWS}], uB[${ROWS}], uC[${ROWS}];
 void main(){ int row = gl_InstanceID; vA = uA[row]; vB = uB[row]; vC = uC[row]; vG = vec4(uL[row].z, uM[row].y, vA.y, 0.); if (vC.x*vA.x <= .002 || vA.z > .5) { gl_Position = vec4(2.,2.,2.,1.); return; } p = aV*vA.y*1.1; gl_Position = uVP*vec4(uL[row].xy+p,0.,1.); gl_Position.z = 0.; }`, NOISE + RINGNOISE + /* glsl */ `
-in vec2 p; flat in vec4 vA, vB, vC, vG; uniform sampler2D uMask, uSoft;       // A: well 0..1, extent, out, mask   B: hue, n   C: show, k, age, seed   G: size, radius, extent
+in vec2 p; flat in vec4 vA, vB, vC, vG; uniform sampler2D uMask, uSoft; uniform float uTwin;       // A: well 0..1, extent, out, mask   B: hue, n   C: show, k, age, seed   G: size, radius, extent
 void main(){
-  vec2 uv = gl_FragCoord.xy/(2.*uHalf); float m = clamp(abs(texture(uMask,uv).g),0.,1.), b = clamp(texture(uSoft,uv).g,0.,1.); float r = length(p), k = vC.y, t = vC.z, size = vG.x, R0 = vG.y; float q = r/max(R0*size,.02);
+  vec2 uv = gl_FragCoord.xy/(2.*uHalf); float m = clamp(abs(texture(uMask,uv).g),0.,1.), b = clamp(texture(uSoft,uv).g,0.,1.); float r = length(p), k = vC.y, t = vC.z, size = vG.x, R0 = vG.y; if (uTwin > .5) m *= smoothstep(vG.z*1.08, vG.z, r); /* not into the loop on the other side */ float q = r/max(R0*size,.02);
   float near = exp(-r*r/(.02+.05*R0*R0*size)); if (m+near < .004) discard; vec3 hue = vB.rgb; float n = clamp(vB.w/8.,0.,1.), a = atan(p.y,p.x)/TAU, lr = log(q+.03);
   // what was in there goes down in threads; the fewer, the finer
   float tw = a + (.34+.20*k)*lr + t*.55; float s1 = wn(tw*34., lr*1.6 + t*5.2 + vC.w, 34.), s2 = wn(tw*13., lr*1.0 + t*3.4 + vC.w + 9., 13.);
@@ -113,13 +113,13 @@ void main(){
     this.tex.needsUpdate = true;
   }
   set(row: number, l: LoopLook): void {
-    const u = this.u; u.uL.value[row]!.set(l.x, l.y, l.size, l.turn); u.uM.value[row]!.set(l.round, l.r, l.line, l.ghost); u.uA.value[row]!.set(l.n > 0 ? 1 : 0, l.ext, l.out, l.show); u.uB.value[row]!.set(l.c[0], l.c[1], l.c[2], l.n); u.uC.value[row]!.set(l.show, l.k, l.age, l.seed);
+    const u = this.u; u.uL.value[row]!.set(l.x, l.y, l.size, l.turn); u.uM.value[row]!.set(l.round, l.r, l.line, l.ghost); u.uA.value[row]!.set(l.n > 0 ? 1 : 0, l.ext, l.out, l.n > 0 || u.uTwin.value < 0.5 ? l.show : 0); u.uB.value[row]!.set(l.c[0], l.c[1], l.c[2], l.n); u.uC.value[row]!.set(l.show, l.k, l.age, l.seed);
   }
   drop(row: number): void { this.u.uC.value[row]!.x = 0; this.u.uA.value[row]!.set(0, 0, 0, 0); }
   finish(rows: number, strand: Strand, chord: boolean): void {
     let k = 1, kl = 1; if (TILE.on) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < rows; i++) { if (this.u.uC.value[i]!.x <= 0) continue; const l = this.u.uL.value[i]!, e = this.u.uA.value[i]!.y; x0 = Math.min(x0, l.x - e); y0 = Math.min(y0, l.y - e); x1 = Math.max(x1, l.x + e); y1 = Math.max(y1, l.y + e); } if (x1 >= x0) k = this.cp.cover(x0, y0, x1, y1, 0.4); else this.cp.cover(0, 0, 0, 0); const b = strand.box; kl = this.cpLine.cover(b[0]!, b[1]!, b[2]!, b[3]!); } else { this.cp.cover(0, 0, 0, 0); this.cpLine.cover(0, 0, 0, 0); }
     this.outline.visible = this.well.visible = rows > 0; this.gOut.instanceCount = Math.max(1, rows * N) * k; this.gWell.instanceCount = Math.max(1, rows) * k; this.fan.instanceCount = Math.max(1, rows * N) * k; this.maskScene.children[0]!.visible = rows > 0;
-    this.chordFan.visible = this.area.visible = chord && strand.n > 6; this.gChord.instanceCount = Math.max(1, (strand.n - 1) >> 1) * kl;
+    this.chordFan.visible = this.area.visible = chord && strand.n > 6; this.gChord.instanceCount = Math.max(1, (strand.n - 1) >> 1) * kl * (this.u.uTwin.value > 0.5 ? 2 : 1);
   }
   /** the area of the i-th other line, s 0..1 */
   rival(i: number, strand: Strand, s: number): void { this.uTheirs.uS[i]!.value = s; this.rivalFans[i]!.visible = s > 0.003 && strand.n > 6; this.rivalGeo[i]!.instanceCount = Math.max(1, (strand.n - 1) >> 1); this.theirs.visible = this.rivalFans.some((f) => f.visible); }

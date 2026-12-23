@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { Bot } from '../src/outside/bot.ts';
 import { Game, LAST } from '../src/outside/game.ts';
-import { LEVELS } from '../src/outside/levels.ts';
+import { LEVELS, TRIED, levelAt, scoreOf } from '../src/outside/levels.ts';
 import { dist } from '../src/outside/geometry.ts';
 import type { Body, GameEvent, Vec } from '../src/outside/types.ts';
 
-const DT = 1 / 60;
+const DT = 1 / 60, DARK = LEVELS.length;
 type Ev<T extends GameEvent['type']> = Extract<GameEvent, { type: T }>;
 const of = <T extends GameEvent['type']>(e: GameEvent[], type: T) => e.filter((x) => x.type === type) as Ev<T>[];
 
@@ -56,11 +56,12 @@ function win(level: number, seed = 1, known?: number) {
   const r = make(level, LAST, seed), g = r.g, v = g.view;
   if (known !== undefined) g.known.open = known;
   g.act(); v.gifts.length = 0;
-  // the four wild levels each end their own way
+  // the wild levels each end their own way
   if (level === 4) { wait(g, 1); fly(g, [{ x: 0, y: -4 }], 9); clearLine(g); fly(g, [{ x: 0, y: 6 }], 9); }
   else if (level === 5) wait(g, 8);
-  else if (level === 6) { g.setTarget(0, 0); until(g, () => v.one > 0, 60); }
-  if (level >= 4 && level <= 6) { expect(until(g, () => v.phase === 'end', 12), `level ${level} not won: one ${v.one}`).toBe(true); return r; }
+  else if (level === 6) { const x = g as unknown as { waveIn: number }; x.waveIn = LEVELS[6]!.acts[0]!.waves.length - 1; v.bodies = []; } // its last group, all taken
+  else if (level === DARK) { g.setTarget(0, 0); until(g, () => v.one > 0, 60); }
+  if ((level >= 4 && level <= 6) || level === DARK) { expect(until(g, () => v.phase === 'end', 12), `level ${level} not won: one ${v.one}`).toBe(true); return r; }
   let c: Vec = { x: 0, y: 0 }, radius = level === 2 ? 2.5 : level === 7 ? 3.2 : 1.5;
   if (level === 3) { wait(g, 12); c = { ...v.bodies.find((b) => b.kind === 'other')!.pos }; radius = 1.3; }
   fly(g, circle(c, radius, 1.25), 6);
@@ -84,6 +85,13 @@ describe('levels', () => {
     expect(g.known.open).toBe(last ? 0 : n + 1);
     if (!last) expect(of(win(n, 2, n + 1).events, 'open')).toHaveLength(0);
   });
+  test('the seventh is The Mirror; The Dark is only a trial, opens nothing and begins again after its end', () => {
+    expect(LEVELS.map((l) => l.name)).toEqual(['First Light', 'Night', 'The Well', 'The Other', 'No Edge', 'Still', 'The Mirror', 'Larger']);
+    expect([levelAt(DARK).name, TRIED]).toEqual(['The Dark', DARK]);
+    const { g, events } = win(DARK), v = g.view; expect(of(events, 'open')).toHaveLength(0); expect(g.known.open).toBe(0);
+    wait(g, 5.5); g.act(); expect([v.phase, v.level, v.twist]).toEqual(['play', DARK, 'dark']);
+  });
+  test('the sound goes with the level, not with its place', () => { expect(LEVELS.map((_, n) => scoreOf(n))).toEqual([0, 1, 2, 3, 4, 5, 0, 7]); expect(scoreOf(DARK)).toBe(6); });
   test('losing opens nothing', () => {
     for (const n of [0, 1, 2, 3]) {
       const { g, events } = make(n, 1); g.act(); lose(g);

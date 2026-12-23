@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { DARK, Game, GROW, LAST } from '../src/outside/game.ts';
 import { crosses, dist } from '../src/outside/geometry.ts';
-import { LEVELS } from '../src/outside/levels.ts';
+import { levelAt } from '../src/outside/levels.ts';
 import { SIZE, type Body, type GameEvent, type Vec } from '../src/outside/types.ts';
 
 const DT = 1 / 60;
-const EDGE = 4, STILL = 5, DARKL = 6, LARGER = 7;
+const EDGE = 4, STILL = 5, DARKL = 8, LARGER = 7;
 type Ev<T extends GameEvent['type']> = Extract<GameEvent, { type: T }>;
 const of = <T extends GameEvent['type']>(e: GameEvent[], type: T) => e.filter((x) => x.type === type) as Ev<T>[];
 
@@ -228,7 +228,7 @@ describe('The Dark', () => {
     expect([v.most, v.halt > 0]).toEqual([2, true]);
   });
   test('the lights have one to five lives', () => {
-    expect(LEVELS[DARKL]!.acts.slice(0, LAST).map((a) => a.light!.lives)).toEqual([1, 2, 3, 4, 5]);
+    expect(levelAt(DARKL).acts.slice(0, LAST).map((a) => a.light!.lives)).toEqual([1, 2, 3, 4, 5]);
   });
   test('you pull them; the light flies by itself', () => {
     const { g } = dark(), v = g.view, target = { ...v.target };
@@ -374,11 +374,53 @@ describe('Larger', () => {
     v.lives = 3; b.size = 1; bite(g, b); wait(g, 2, safe(g));
     expect(v.scale).toBeGreaterThanOrEqual(2);
   });
+  /** one giant left of you, in reach, about to aim; nobody else */
+  function aimed(act: number) {
+    const r = larger(act), g = r.g, v = g.view, b = r.them[0]!; g.setTarget(4, 0); wait(g, 1.5, safe(g)); r.events.length = 0;
+    b.kind = 'heavy'; b.size = 3; b.worth = 9; hold(b, -2, 0); b.stun = 0; v.bodies = [b]; v.safe = 0; v.lives = 3;
+    (g as unknown as { minds: Map<number, { timer: number }> }).minds.get(b.id)!.timer = 0; (g as unknown as { breedIn: number }).breedIn = 99;
+    return { ...r, b };
+  }
+  test('a giant aims, hurls itself at where you were, and lies dazed: harmless', () => {
+    const { g, events, b } = aimed(1), v = g.view;
+    expect(until(g, () => b.dart, 3)).toBe(true);
+    expect(of(events, 'tell')).toHaveLength(1);
+    expect(b.aim.x).toBeGreaterThan(0.95);
+    g.setTarget(4, 4.5); // aside
+    expect(until(g, () => !b.dart, 2)).toBe(true);
+    expect(b.stun).toBeGreaterThan(1);
+    expect(b.pos.x).toBeGreaterThan(1);
+    expect(of(events, 'hurt')).toHaveLength(0);
+    const lives = v.lives; g.setTarget(b.pos.x, b.pos.y); wait(g, 0.6);
+    expect(v.lives).toBe(lives);
+  });
+  test('whoever stays where it aims is hurt', () => {
+    const { g, events } = aimed(1);
+    expect(until(g, () => of(events, 'hurt').length > 0, 4)).toBe(true);
+  });
+  test('smaller ones come off a giant where it lands, from the moon on; from a star one is sharp', () => {
+    for (const [act, kinds] of [[1, []], [2, ['kin', 'kin']], [3, ['swift', 'kin']]] as const) {
+      const { g, b } = aimed(act), v = g.view;
+      expect(until(g, () => b.tell > 0, 1)).toBe(true); // it does not aim while nothing can touch you
+      expect(until(g, () => b.dart, 3, safe(g))).toBe(true);
+      expect(until(g, () => !b.dart, 2, safe(g))).toBe(true);
+      expect(v.bodies.filter((o) => o !== b).map((o) => o.kind)).toEqual(kinds);
+    }
+  });
+  test('smaller again after a hit: dust stays dust and nobody becomes a giant', () => {
+    const { g, them } = larger(4), v = g.view;
+    inner(g).pending = 2; wait(g, 3, safe(g));
+    them[0]!.size = 0.5; them[1]!.size = 1.4; them.slice(0, 2).forEach((b, i) => { if (!v.bodies.includes(b)) v.bodies.push(b); hold(b, -8, i); });
+    inner(g).pending = -1; wait(g, 1.5, safe(g));
+    expect(them[0]!.size).toBeLessThan(GROW.small);
+    expect(them[1]!.size).toBeGreaterThan(1.4);
+    expect(them[1]!.size).toBeLessThan(GROW.large);
+  });
   test('grown enough: everything goes, you choose a gift, and are larger', () => {
     const { g, events } = make(LARGER), v = g.view;
     g.act(); wait(g, 3, safe(g));
     let top = 0;
-    inner(g).pending = GROW.act;
+    inner(g).pending = GROW.act[0]!;
     expect(until(g, () => v.choosing, 20, () => { safe(g)(); top = Math.max(top, v.scale); })).toBe(true);
     expect(v.bodies.filter((b) => !b.gift)).toHaveLength(0);
     expect(v.bodies).toHaveLength(3);

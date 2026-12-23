@@ -2,7 +2,7 @@
  * The levels that change what the music itself is.
  *  4 No Edge: a canon. You are there several times, so your tune is: from the middle, then left, right, far away, each one a beat later.
  *  5 Still: the clock of the bed is your flight. You stop: one chord of glass hangs in the air. Time turns round: the bar is read backwards.
- *  6 The Dark: you are the pack, a hum of many low voices that thins out with everyone lost; the light has your old tune, high, cold and fast.
+ *  6 The Dark (the number of its score, not of its level: `scoreOf` in levels.ts): you are the pack, a hum of many low voices that thins out with everyone lost; the light has your old tune, high, cold and fast.
  *    What was good is bad: its loops swallow, and that it is touched is a feast.
  *  7 Larger: from grains and glass to a bed as slow as the sky, over a tone that always sinks and never arrives.
  */

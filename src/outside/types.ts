@@ -5,8 +5,8 @@ export const FIELD = { x: 9, y: 5 };
 export type Kind = 'kin' | 'heavy' | 'swift' | 'sleeper' | 'other';
 export const SIZE: Record<Kind, number> = { kin: 0.26, heavy: 0.5, swift: 0.2, sleeper: 0.26, other: 0.24 };
 /** what is different in this level: none | night (you see only by your own light) | well (a dark sun bends everything) | other (somebody else draws a line and goes round you)
- * edge (the sky has no edge: it repeats, you see yourself several times) | still (time runs only while you move, and backwards along your own line) | dark (you are all the dark ones; the light is flown by the game) | scale (whom you take makes you larger: the world shrinks round you) */
-export type Twist = 'none' | 'night' | 'well' | 'other' | 'edge' | 'still' | 'dark' | 'scale';
+ * edge (the sky has no edge: it repeats, you see yourself several times) | still (time runs only while you move, and backwards along your own line) | dark (you are all the dark ones; the light is flown by the game) | scale (whom you take makes you larger: the world shrinks round you) | mirror (you are two lights at once: `head` and a twin at (-x, -y), with a line each) */
+export type Twist = 'none' | 'night' | 'well' | 'other' | 'edge' | 'still' | 'dark' | 'scale' | 'mirror';
 export const YOU = 0.2;
 export type Gift = 'long' | 'quick' | 'echo' | 'kindle' | 'hold' | 'elsewhere' | 'mend' | 'tide' | 'sun' | 'spark' | 'thorn' | 'many';
 
@@ -33,7 +33,7 @@ export interface Loose { id: number; pos: Vec; vel: Vec; hue: number; /** 1..0 *
 /** gift 'spark': a small light which flies out of a loop by itself and takes one more */
 export interface Spark { id: number; pos: Vec; vel: Vec; hue: number; age: number }
 /** A closed loop. Points of `poly` in order, at most 96. `out`: turned inside out, it takes everybody outside. */
-export interface Hollow { id: number; poly: Vec[]; c: Vec; /** radius of a circle with the same area */ r: number; age: number; life: number; caught: number; /** how many it will take */ total: number; hue: number; state: 0 | 1 | 2; /** 0 open, 1 done with somebody, 2 done, nobody */ out: boolean; /** closed by the mirrored you or as an echo */ ghost: boolean; /** closed by an Other: those inside become its beads, no 'gather' */ theirs: boolean }
+export interface Hollow { id: number; poly: Vec[]; c: Vec; /** radius of a circle with the same area */ r: number; age: number; life: number; caught: number; /** how many it will take */ total: number; hue: number; state: 0 | 1 | 2; /** 0 open, 1 done with somebody, 2 done, nobody */ out: boolean; /** closed by the mirrored you or as an echo */ ghost: boolean; /** closed by an Other: those inside become its beads, no 'gather' */ theirs: boolean; /** mirror: your two lines joined into this one shape round the middle */ joined?: boolean }
 /** Kind 'other': one like you, with a head (its Body, same `id`) and a line of its own. It goes round dark ones (they become its beads) and round you.
  * `tell` 0..1: you (or its prey) are inside and it is about to close; at 1 its far end rushes to its head (`fly` 0..1, else -1); whoever is inside then is taken: you lose a light.
  * Flying through its line cuts it. `rings` how often you still have to go round it; the last time it becomes you. */
@@ -61,7 +61,7 @@ export interface View {
   /** Your lights: every touch puts one out; at 0 only the last breath is left. `most` how many you can have (3, or 4 with 'mend'). Only a loop of 7 or more brings one back (event 'heal'). */ lives: number; most: number;
   /** the most you were in this run */ top: number;
   sparks: Spark[];
-  /** 0 First Light, 1 Night, 2 The Well, 3 The Other, 4 No Edge, 5 Still, 6 The Dark, 7 Larger */ level: number; twist: Twist;
+  /** 0 First Light, 1 Night, 2 The Well, 3 The Other, 4 No Edge, 5 Still, 6 The Mirror, 7 Larger; 8 The Dark, only by address */ level: number; twist: Twist;
   /** night: how far you see round your head and along your line; 0 when it is not night */ sight: { head: number; line: number }; flares: Flare[];
   well: Well | null; others: Other[];
   /** how much more of the sky is seen: 1, or 1.3 in 'edge' (everything looks 1.3 times smaller). Also counts for toField and toScreen. */ zoom: number;
@@ -72,6 +72,7 @@ export interface View {
   /** scale: how large you are, continuous 0..6; the whole part is the act: 0 dust, 1 stone, 2 moon, 3 star, 4 galaxy, 5 everything */ scale: number;
   full: number; safe: number; chain: number; danger: number;
   gifts: Gift[];
+  /** mirror: how your two lines would join now, if nearly so. `at` the place on the twin's line your head has to reach, `gap` how far, `count` whom it would take */ join?: { at: Vec; gap: number; count: number } | null;
   /** lesson: a circle to fly, drawn as a hint; a is its strength 0..1 */ hint: { pos: Vec; r: number; a: number } | null;
   target: Vec;
   /** 0..1 the last loop */ one: number;

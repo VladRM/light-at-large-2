@@ -53,6 +53,8 @@ export class Strand {
     this.n = n; this.len = s; const B = this.box; B[0] = x0; B[1] = y0; B[2] = x1; B[3] = y1; this.tex.needsUpdate = true;
   }
   copy(o: Strand): void { this.data.set(o.data); for (let i = 0; i < 4; i++) this.box[i] = o.box[i]!; this.n = o.n; this.len = o.len; this.m = o.m; this.tex.needsUpdate = true; }
+  /** to the other side of the middle */
+  flip(): void { for (let i = 0; i < this.n; i++) { this.data[i * 4]! *= -1; this.data[i * 4 + 1]! *= -1; } const [a, b, c, d] = this.box as [number, number, number, number]; this.box[0] = -c; this.box[1] = -d; this.box[2] = -a; this.box[3] = -b; }
   /** arc length at the fine point nearest to p */
   arc(p: Vec): number { let b = 0, d = 1e9; for (let i = 0; i < this.n; i++) { const u = this.data[i * 4]! - p.x, v = this.data[i * 4 + 1]! - p.y, q = u * u + v * v; if (q < d) { d = q; b = this.data[i * 4 + 2]!; } } return b; }
   point(s: number, out: Vec): Vec { let a = 0, b = Math.max(0, this.n - 1); while (b - a > 1) { const c = (a + b) >> 1; if (this.data[c * 4 + 2]! < s) a = c; else b = c; } out.x = this.data[b * 4]!; out.y = this.data[b * 4 + 1]!; return out; }

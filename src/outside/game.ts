@@ -1,6 +1,6 @@
 import { FIELD, SIZE, YOU, type Body, type GameEvent, type Gift, type Hollow, type Kind, type Vec, type View } from './types.ts';
 import { area, centre, clamp, crosses, dist, grown, inside, thin } from './geometry.ts';
-import { LEVELS, SCALES, type Act } from './levels.ts';
+import { LEVELS, SCALES, levelAt, type Act } from './levels.ts';
 import { RIVAL, Rival } from './other.ts';
 import { Bot } from './bot.ts';
 
@@ -43,7 +43,14 @@ interface Mind { leap: number; prick: number; pace: number; flank: number; timer
 export const DARK = { leap: 0.3, dash: 12, wait: 1.5, tired: 0.35, bite: 1.9, apart: 0.5,
   halt: 3.2, clear: 2.6 };                       // between rounds: seconds the light stands still, and how much room it is given
 const LIVES = ['no lives', 'one life', 'two lives', 'three lives', 'four lives', 'five lives'];
-export const GROW = { act: 2.4, dust: 0.045, one: 0.085, giant: 0.45, many: 0.006, hurt: 0.35, rate: 1.1, leave: 3.2, small: 0.6, large: 1.7 };
+export const GROW = { /** how much to grow, by scale */ act: [2.4, 2.4, 3, 4.8, 7], dust: 0.045, one: 0.085, giant: 0.45, many: 0.006, /** what a touch costs, by scale */ hurt: [0.3, 0.4, 0.6, 0.8, 1], rate: 1.1, leave: 3.2, small: 0.6, large: 1.7 };
+/** 'scale': what giants do, by scale. They aim (`tell` seconds), hurl themselves at where you were, over your line, and lie dazed (`daze`): then go round them. `rest` between two; `twice`: once more at once; `shed`: how many smaller ones come off where they land */
+export const GIANT = { most: [0, 1, 1, 2, 2], rest: [9, 5.5, 4.2, 3.2, 2.6], tell: [1, 1, 0.95, 0.88, 0.8], speed: 14, time: 0.62, daze: 1.7, twice: [0, 0, 0, 0, 0.7], shed: [0, 0, 2, 2, 2] };
+
+/** 'mirror': your line is there twice, so it is longer alone and grows less. `clear`: a joined shape goes round the middle at least this far out, so that nothing closes where your two lights meet.
+ * `show`: from this near you are shown how the lines would join. The next group comes when at most `few` are left; loops of `heal` give a light back. */
+export const MIRROR = { reach: 12, perBead: 0.1, most: 19, clear: 0.8, long: 2.8, show: 5, few: 1, heal: 4, inner: 0.78,
+  near: 1.7, late: 10 };                         // most dark ones are torn between your two lights and gather in the middle, until one is this near (nearer still while they come in from the edge), or the group has been here for so many seconds
 
 /** a point of your line; in 'still' it remembers where everybody was */
 type Past = Vec & { was?: Map<number, [number, number, number]> };
@@ -69,7 +76,7 @@ export class Game {
   constructor(private startAt = 0, seed = 1, known?: Partial<Game['known']>, public level = 0) {
     if (known) this.known = { ...this.known, ...known, gifts: [...new Set([...FIRST, ...(known.gifts ?? [])])] };
     this.seed = seed * 7919 + 11;
-    this.view = { phase: 'title', time: 0, phaseT: 0, slow: 1, act: startAt, choosing: false, head: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, hue: 0.12 }, line: [], lineLen: 0, reach: FEEL.reach, beads: [], loose: [], bodies: [], hollows: [], stars: [], chord: { ready: false, wait: 1, count: 0, fly: -1 }, you: 1, best: 0, full: 0, safe: 0, chain: 0, danger: 0, gifts: [], hint: null, target: { x: 0, y: 0 }, one: 0, blaze: 0, blazeOf: 1, breath: 0, breaths: 1, lives: FEEL.lives, most: FEEL.lives, top: 1, sparks: [], level, twist: LEVELS[level]!.twist, sight: { head: 0, line: 0 }, flares: [], well: null, others: [], zoom: 1, tile: null, flow: 1, back: 0, will: null, scale: 0, halt: 0 };
+    this.view = { phase: 'title', time: 0, phaseT: 0, slow: 1, act: startAt, choosing: false, head: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, hue: 0.12 }, line: [], lineLen: 0, reach: FEEL.reach, beads: [], loose: [], bodies: [], hollows: [], stars: [], chord: { ready: false, wait: 1, count: 0, fly: -1 }, you: 1, best: 0, full: 0, safe: 0, chain: 0, danger: 0, gifts: [], hint: null, target: { x: 0, y: 0 }, one: 0, blaze: 0, blazeOf: 1, breath: 0, breaths: 1, lives: FEEL.lives, most: FEEL.lives, top: 1, sparks: [], level, twist: levelAt(level).twist, sight: { head: 0, line: 0 }, flares: [], well: null, others: [], zoom: 1, tile: null, flow: 1, back: 0, will: null, scale: 0, halt: 0 };
     this.title();
   }
   on(f: (e: GameEvent) => void) { this.subs.push(f); }
@@ -78,7 +85,11 @@ export class Game {
   /** the colours of this sky: gold, rose, violet, ice. No green. */
   private tint() { const r = this.rnd(), q = this.rnd(); return r < 0.34 ? 0.055 + q * 0.075 : r < 0.56 ? 0.9 + q * 0.07 : r < 0.76 ? 0.7 + q * 0.08 : 0.52 + q * 0.09; }
   private say(text: string, hold = 3.2, wait = 0) { this.lines.push({ at: this.view.time + wait, text, hold }); }
-  private once(text: string, hold?: number, wait?: number) { if (!this.said.has(text)) { this.said.add(text); this.say(text, hold, wait); } }
+  private once(text: string, hold?: number, wait?: number) { if (this.twin && !levelAt(this.level).first.includes(text)) return; if (!this.said.has(text)) { this.said.add(text); this.say(text, hold, wait); } }
+  /** 'mirror': you are also at (-x, -y) */
+  private get twin() { return this.view.twist === 'mirror'; }
+  /** which of your two lights is nearer: 1 the head, -1 the twin */
+  private side(p: Vec) { const h = this.view.head.pos; return this.twin && Math.hypot(p.x + h.x, p.y + h.y) < Math.hypot(p.x - h.x, p.y - h.y) ? -1 : 1; }
   has(g: Gift) { return this.view.gifts.includes(g); }
   get alive() { return this.queue.length + this.view.bodies.reduce((s, b) => s + (b.falling < 0 && !b.gift ? 1 : 0), 0); }
 
@@ -86,8 +97,8 @@ export class Game {
   private phase(p: View['phase']) { this.view.phase = p; this.view.phaseT = 0; this.emit({ type: 'phase', phase: p }); }
   private title() { this.reset(); this.phase('title'); }
   private reset() {
-    const v = this.view; v.bodies = []; v.beads = []; this.ease = []; this.extra = 0; v.loose = []; v.hollows = []; v.stars = []; v.gifts = []; v.one = 0; v.full = 0; v.act = this.startAt; v.choosing = false; v.chain = 0; v.slow = 1; v.safe = 0; v.danger = 0; v.hint = null; v.you = 1; v.chord.count = 0; v.chord.fly = -1; v.chord.wait = 1; v.chord.ready = false;
-    this.minds.clear(); this.falls.clear(); this.echoes = []; this.queue = []; this.lines = []; this.rivals.clear(); v.others = []; v.flares = []; v.well = null; this.sway = 0; v.level = this.level; v.twist = LEVELS[this.level]!.twist; v.sight.head = v.sight.line = 0; v.flow = 1; v.back = 0; this.still = 0; this.turned = false; v.will = v.twist === 'dark' ? { pos: { x: -4, y: 0 }, ready: 1, burst: 0 } : null; this.pilot = null; v.halt = 0; this.grew = this.pending = 0; this.leaving = false; this.breedIn = 0.4; v.scale = 0; this.world(); this.path = []; this.rest = -1; v.blaze = 0; v.breath = 0; v.breaths = 1; v.lives = v.most = FEEL.lives; v.top = 1; v.sparks = []; this.burned = 0; this.between = false; this.hush = 0; this.near = 0; this.lesson = 0; this.paused = false; this.lastGather = -99; this.offered = 0; this.breath = FEEL.breath.time;
+    const v = this.view; if (this.startAt >= this.acts.length) this.startAt = 0; /* 'mirror' is one round */ v.bodies = []; v.beads = []; this.ease = []; this.extra = 0; v.loose = []; v.hollows = []; v.stars = []; v.gifts = []; v.one = 0; v.full = 0; v.act = this.startAt; v.choosing = false; v.chain = 0; v.slow = 1; v.safe = 0; v.danger = 0; v.hint = null; v.you = 1; v.chord.count = 0; v.chord.fly = -1; v.chord.wait = 1; v.chord.ready = false; v.join = null;
+    this.minds.clear(); this.falls.clear(); this.echoes = []; this.queue = []; this.lines = []; this.rivals.clear(); v.others = []; v.flares = []; v.well = null; this.sway = 0; v.level = this.level; v.twist = levelAt(this.level).twist; v.sight.head = v.sight.line = 0; v.flow = 1; v.back = 0; this.still = 0; this.turned = false; v.will = v.twist === 'dark' ? { pos: { x: -4, y: 0 }, ready: 1, burst: 0 } : null; this.pilot = null; v.halt = 0; this.grew = this.pending = 0; this.leaving = false; this.breedIn = 0.4; v.scale = 0; this.world(); this.path = []; this.rest = -1; v.blaze = 0; v.breath = 0; v.breaths = 1; v.lives = v.most = FEEL.lives; v.top = 1; v.sparks = []; this.burned = 0; this.between = false; this.hush = 0; this.near = 0; this.lesson = 0; this.paused = false; this.lastGather = -99; this.offered = 0; this.breath = FEEL.breath.time;
     this.bag = this.known.gifts.map((g) => [g === this.known.newest ? -1 : this.rnd(), g] as const).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
     v.head.pos.x = 2.1; v.head.pos.y = 0; v.head.vel.x = v.head.vel.y = 0; for (let i = 0; i < 3; i++) this.add('kin', Math.cos(i * 2.094) * 0.62, Math.sin(i * 2.094) * 0.62, 1);
   }
@@ -100,10 +111,10 @@ export class Game {
   /** the way to the copy of it that is inside, or null */
   private within(p: Vec, poly: Vec[]): Vec | null { for (const w of this.ways) if (inside(w.x || w.y ? { x: p.x + w.x, y: p.y + w.y } : p, poly)) return w; return null; }
   private begin(act: number) {
-    const v = this.view; v.act = act; v.phaseT = 0; this.waveIn = 0; this.emit({ type: 'act', index: act }); if (v.twist === 'dark') { this.lit(act); return; } if (v.twist === 'scale') { this.grew = this.pending = 0; this.leaving = false; this.breedIn = 0.5; v.scale = act; if (act > 0 && act < LAST) this.say(`You are ${SCALES[act]!.name}.`, 2.6, 0.2); }
-    if (act >= LAST) { this.queue = []; const [a, b] = LEVELS[this.level]!.last; this.say(a!, 2.4, 0.8); this.say(b!, 60, 3); if (v.twist === 'other') { const o = this.rival(clamp(-v.head.pos.x, -5, 5), clamp(-v.head.pos.y, -2.5, 2.5), 1); o.calm = true; } if (v.twist === 'scale') { const b = this.add('heavy', 0, 0); b.size = 4.4; b.worth = 30; } return; } if (v.twist !== 'scale') this.wave();
+    const v = this.view; v.act = act; v.phaseT = 0; this.waveIn = 0; this.emit({ type: 'act', index: act }); if (v.twist === 'dark') { this.lit(act); return; } if (v.twist === 'scale') { this.grew = this.pending = 0; this.leaving = false; this.breedIn = 0.5; v.scale = act; if (act > 0 && act < LAST) this.say(`You are ${SCALES[act]!.name}.`, 2.6, 0.2); if (act > this.startAt && v.lives < v.most) { v.lives++; this.emit({ type: 'heal', pos: { ...v.head.pos }, lives: v.lives }); } }
+    if (act >= LAST) { this.queue = []; const [a, b] = levelAt(this.level).last; this.say(a!, 2.4, 0.8); this.say(b!, 60, 3); if (v.twist === 'other') { const o = this.rival(clamp(-v.head.pos.x, -5, 5), clamp(-v.head.pos.y, -2.5, 2.5), 1); o.calm = true; } if (v.twist === 'scale') { const b = this.add('heavy', 0, 0); b.size = 4.4; b.worth = 30; } return; } if (v.twist !== 'scale') this.wave();
   }
-  private get acts() { return LEVELS[this.level]!.acts; }
+  private get acts() { return levelAt(this.level).acts; }
   private get novice() { return this.level === 0 && !this.known.lesson; }
   private get waves() { return this.level === 0 && this.view.act === 0 && this.known.lesson ? AGAIN : this.acts[this.view.act]!.waves; }
   private get learning() { return this.novice && this.view.act === 0 && this.waveIn === 0; }
@@ -116,6 +127,7 @@ export class Game {
       }
       this.queue.push({ kind: c === 'X' ? 'other' : c === 's' ? 'swift' : c === 'h' ? 'heavy' : c === 'z' ? 'sleeper' : 'kin', pair: c === 'p' });
     }
+    if (this.twin) { if (this.waveIn === 0) { this.queue = []; for (let i = 0; i < w.length; i++) { const a = 1.57 + (i / w.length) * 6.2832; this.add('sleeper', Math.cos(a) * 0.8, Math.sin(a) * 0.8); } v.hint = { pos: { x: 0, y: 0 }, r: 2.4, a: 0 }; } else v.hint = null; return; }
     if (this.learning) { this.queue = []; const s = this.add('sleeper', clamp(y.x + (y.x > 0 ? -3 : 3), -6, 6), clamp(y.y * 0.3, -2, 2)); v.hint = { pos: s.pos, r: 1.05, a: 0 }; this.once('Go round it.', 30, 0.3); }
     if (v.act === 0 && this.waveIn === 1) this.once('These want you too.', 3, 0.3);
     if (this.level === 0 && v.act === 1 && this.waveIn === 0) this.once('Three touches, and it is over.', 3.4, 0.4);
@@ -140,7 +152,7 @@ export class Game {
   /** a run is won: the next level opens */
   private won() { const n = this.level + 1; if (n >= LEVELS.length || this.known.open >= n) return; this.known.open = n; this.emit({ type: 'open', index: n }); }
   /** play another level: on the title it is only chosen, otherwise it begins at once */
-  play(level: number) { this.level = clamp(Math.floor(level), 0, LEVELS.length - 1); this.startAt = 0; this.emit({ type: 'level', index: this.level }); if (this.view.phase === 'title') { this.view.level = this.level; this.view.twist = LEVELS[this.level]!.twist; } else this.retry(); }
+  play(level: number) { this.level = clamp(Math.floor(level), 0, LEVELS.length - 1); this.startAt = 0; this.emit({ type: 'level', index: this.level }); if (this.view.phase === 'title') { this.view.level = this.level; this.view.twist = levelAt(this.level).twist; } else this.retry(); }
   /** a new run, at once */
   retry() { if (this.view.phase === 'title') return; this.pause(false); this.reset(); this.start(); }
   again() { this.title(); }
@@ -161,7 +173,7 @@ export class Game {
   }
 
   private start() {
-    const v = this.view; v.bodies = []; this.minds.clear(); this.path = []; v.safe = 1; this.phase('play'); if (this.level > 0) LEVELS[this.level]!.first.forEach((t, i) => this.once(t, 3, 0.4 + i * 3)); for (let i = 0; i < v.act && v.twist !== 'dark'; i++) { const g = this.bag.shift(); if (g) v.gifts.push(g); for (let k = 0; k < 9; k++) this.bead(v.head.pos, this.tint()); } this.begin(this.startAt);
+    const v = this.view; v.bodies = []; this.minds.clear(); this.path = []; v.safe = 1; this.phase('play'); if (this.level > 0) levelAt(this.level).first.forEach((t, i) => this.once(t, 3, 0.4 + i * 3)); for (let i = 0; i < v.act && v.twist !== 'dark'; i++) { const g = this.bag.shift(); if (g) v.gifts.push(g); for (let k = 0; k < 9; k++) this.bead(v.head.pos, this.tint()); } this.begin(this.startAt);
   }
 
   // ---------------------------------------------------------------- bodies
@@ -172,12 +184,15 @@ export class Game {
   private spawn(dt: number) {
     if (!this.queue.length || (this.spawnIn -= dt) > 0) return; const q = this.queue.shift()!, y = this.view.head.pos; if (q.kind === 'other' && this.view.others.length >= (this.view.act < 3 ? 1 : 2)) q.kind = this.view.act < 3 ? 'kin' : 'heavy'; // one at a time until you know them
     this.spawnIn = 0.16; let p = { x: 0, y: 0 };
-    for (let i = 0; i < 14; i++) { const a = this.rnd() * 2 - 1, s = this.rnd(); p = s < 0.32 ? { x: -FIELD.x - 0.3, y: a * FIELD.y } : s < 0.64 ? { x: FIELD.x + 0.3, y: a * FIELD.y } : { x: a * FIELD.x, y: (s < 0.82 ? 1 : -1) * (FIELD.y + 0.3) }; if (dist(p, y) > 4.5) break; }
+    for (let i = 0; i < 14; i++) { const a = this.rnd() * 2 - 1, s = this.rnd(); p = s < 0.32 ? { x: -FIELD.x - 0.3, y: a * FIELD.y } : s < 0.64 ? { x: FIELD.x + 0.3, y: a * FIELD.y } : { x: a * FIELD.x, y: (s < 0.82 ? 1 : -1) * (FIELD.y + 0.3) }; if (dist(p, y) > 4.5 && (!this.twin || Math.hypot(p.x + y.x, p.y + y.y) > 4.5)) break; }
     if (this.view.tile) for (let i = 0; i < 14; i++) { p = { x: y.x + (this.rnd() - 0.5) * this.view.tile.x, y: y.y + (this.rnd() - 0.5) * this.view.tile.y }; if (dist(p, y) > 3.1) break; } // no outside to come from: out of the dark between
     if (q.kind === 'other') { this.rival(clamp(p.x, -FIELD.x + 0.4, FIELD.x - 0.4), clamp(p.y, -FIELD.y + 0.4, FIELD.y - 0.4), RIVAL.rings + (this.view.act >= 3 ? 1 : 0)); return; }
-    const b = this.add(q.kind, p.x, p.y); this.emit({ type: 'spawn', pos: { ...b.pos }, kind: q.kind });
+    const inner = this.twin && q.kind === 'kin' && Math.hypot(y.x, y.y) > 2.2 && (q.pair || this.rnd() < MIRROR.inner); if (inner) p = this.nook(this.ids); // out of the middle, between your two lights
+    const b = this.add(q.kind, p.x, p.y); if (this.twin) this.minds.get(b.id)!.flank *= inner ? 0.5 : 1; this.emit({ type: 'spawn', pos: { ...b.pos }, kind: q.kind });
     if (q.pair) { const c = this.add('kin', p.x + (p.x > 0 ? -0.9 : 0.9), p.y + (p.y > 0 ? -0.9 : 0.9)); b.mate = c.id; c.mate = b.id; this.minds.get(b.id)!.flank = 1; this.minds.get(c.id)!.flank = -1; }
   }
+  /** 'mirror': where in the middle this one waits */
+  private nook(id: number): Vec { const a = id * 2.4, r = 0.4 + 0.9 * ((id * 0.618) % 1); return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }
   private rival(x: number, y: number, rings: number) { const b = this.add('other', x, y); b.hue = 0.58 + this.rnd() * 0.16; b.worth = 6; const o = new Rival(b.id, b.hue, rings); this.rivals.set(b.id, o); this.view.others.push(o.o); this.emit({ type: 'spawn', pos: { ...b.pos }, kind: 'other' }); return o; }
   private gone(id: number) { this.rivals.delete(id); this.view.others = this.view.others.filter((o) => o.id !== id); }
   /** an Other lives */
@@ -220,7 +235,7 @@ export class Game {
   // ---------------------------------------------------------------- the dark: you are all of them, the game flies the light
   private lit(act: number) {
     const v = this.view, L = this.acts[act]!.light!, want = this.acts[act]!.waves[0]!, have = v.bodies.filter((b) => b.falling < 0).length; v.lives = v.most = L.lives; v.breaths = 0; v.safe = 2.2; v.blaze = 0; this.rest = -1; this.spawnIn = 0.2; this.queue = [...want].slice(have).map((c) => ({ kind: c === 'h' ? 'heavy' as const : 'kin' as const, pair: false }));
-    if (act >= LAST) { this.pilot = null; this.turn = Math.atan2(v.head.pos.y, v.head.pos.x); const [a, b] = LEVELS[this.level]!.last; this.say(a!, 2.4, 0.8); this.say(b!, 60, 3); return; } this.pilot = new Bot(L.style, Math.floor(this.rnd() * 9999)); this.pilot.light = true; this.pilot.wary = L.wary; this.announce(act, L.lives);
+    if (act >= LAST) { this.pilot = null; this.turn = Math.atan2(v.head.pos.y, v.head.pos.x); const [a, b] = levelAt(this.level).last; this.say(a!, 2.4, 0.8); this.say(b!, 60, 3); return; } this.pilot = new Bot(L.style, Math.floor(this.rnd() * 9999)); this.pilot.light = true; this.pilot.wary = L.wary; this.announce(act, L.lives);
   }
   /** a new round: the light stands still while you are told which one it is; what else was to be said comes after */
   private announce(act: number, lives: number) {
@@ -260,34 +275,52 @@ export class Game {
   /** you grow, so the world shrinks round you */
   private shrink(real: number) {
     const v = this.view, h = v.head.pos, most = real * (this.leaving ? GROW.leave : GROW.rate), g = clamp(this.pending, -most, most); if (!g) return; this.pending -= g; this.grew = Math.max(0, this.grew + g); const f = 2 ** -g, to = (p: Vec) => { p.x = h.x + (p.x - h.x) * f; p.y = h.y + (p.y - h.y) * f; };
-    for (const b of v.bodies) if (!b.gift) { to(b.pos); b.size *= f; if (g < 0) { const r = SIZE[b.kind] * b.size + 1.2; b.pos.x = clamp(b.pos.x, -FIELD.x - r, FIELD.x + r); b.pos.y = clamp(b.pos.y, -FIELD.y - r, FIELD.y + r); } } for (const p of this.path) to(p); for (const l of v.loose) to(l.pos); for (const o of v.sparks) to(o.pos); for (const o of v.stars) to(o.pos); for (const o of v.hollows) { to(o.c); o.r *= f; for (const p of o.poly) to(p); }
-    for (const b of [...v.bodies]) if (!b.gift && b.falling < 0 && b.size < 0.17) { v.bodies.splice(v.bodies.indexOf(b), 1); this.minds.delete(b.id); } if (v.act < LAST) v.scale = v.act + (this.leaving ? 1 - 0.02 * clamp(this.pending / 4) : 0.98 * clamp(this.grew / GROW.act));
+    for (const b of v.bodies) if (!b.gift) { to(b.pos); const z = b.size; b.size *= f; if (g < 0) { /* smaller again: dust stays dust, and only giants are giants, or a touch would fill the sky */ const top = z < GROW.small ? GROW.small - 0.02 : b.kind === 'heavy' ? 4.4 : GROW.large - 0.1; b.size = Math.max(z, Math.min(b.size, top)); const r = SIZE[b.kind] * b.size + 1.2; b.pos.x = clamp(b.pos.x, -FIELD.x - r, FIELD.x + r); b.pos.y = clamp(b.pos.y, -FIELD.y - r, FIELD.y + r); } } for (const p of this.path) to(p); for (const l of v.loose) to(l.pos); for (const o of v.sparks) to(o.pos); for (const o of v.stars) to(o.pos); for (const o of v.hollows) { to(o.c); o.r *= f; for (const p of o.poly) to(p); }
+    for (const b of [...v.bodies]) if (!b.gift && b.falling < 0 && b.size < 0.17) { v.bodies.splice(v.bodies.indexOf(b), 1); this.minds.delete(b.id); } if (v.act < LAST) v.scale = v.act + (this.leaving ? 1 - 0.02 * clamp(this.pending / 4) : 0.98 * clamp(this.grew / GROW.act[v.act]!));
   }
   /** dust, your equals, and giants: they keep coming until you have outgrown them */
   private breed(dt: number) {
-    const v = this.view; if (this.leaving || v.choosing || v.act >= LAST || this.rest >= 0 || (this.breedIn -= dt) > 0) return; if (this.grew >= GROW.act) { this.leaving = true; this.pending = 0; this.swell(4.6); for (const l of v.loose) l.life = Math.min(l.life, 0.2); return; }
+    const v = this.view; if (this.leaving || v.choosing || v.act >= LAST || this.rest >= 0 || (this.breedIn -= dt) > 0) return; if (this.grew >= GROW.act[v.act]!) { this.leaving = true; this.pending = 0; this.swell(4.6); for (const l of v.loose) l.life = Math.min(l.life, 0.2); return; }
     let small = 0, mid = 0, large = 0; for (const b of v.bodies) { if (b.falling >= 0) continue; if (b.size < GROW.small) small++; else if (b.size < GROW.large) mid++; else large++; } const a = v.act, early = v.phaseT < 7, r = this.rnd(); let kind: Kind = 'kin', size = 0;
-    if (mid < (early ? 3 : 5) + a * 1.4) { size = 0.8 + r * 0.55; if (a >= 2 && this.rnd() < 0.16) kind = 'swift'; } else if (large < [0, 1, 1, 2, 2][a]! && v.phaseT > 4) { kind = 'heavy'; size = 2.3 + r * (1.2 + a * 0.25); } else if (small < 5 + a) size = 0.3 + r * 0.24; this.breedIn = size ? 0.22 : 0.4; if (!size) return;
+    if (mid < (early ? 3 : 5) + a * 1.4) { size = 0.8 + r * 0.55; if (a >= 2 && this.rnd() < 0.16) kind = 'swift'; } else if (large < GIANT.most[a]! && v.phaseT > 4) { kind = 'heavy'; size = 2.3 + r * (1.2 + a * 0.25); } else if (small < 5 + a) size = 0.3 + r * 0.24; this.breedIn = size ? 0.22 : 0.4; if (!size) return;
     const R = SIZE[kind] * size, h = v.head.pos; let p = { x: 0, y: 0 }; for (let i = 0; i < 14; i++) { const q = this.rnd() * 2 - 1, e = this.rnd(); p = e < 0.32 ? { x: -FIELD.x - 0.3 - R, y: q * FIELD.y } : e < 0.64 ? { x: FIELD.x + 0.3 + R, y: q * FIELD.y } : { x: q * FIELD.x, y: (e < 0.82 ? 1 : -1) * (FIELD.y + 0.3 + R) }; if (dist(p, h) > 4.5 + R) break; }
     if (size < GROW.small) { p = { x: (this.rnd() * 2 - 1) * FIELD.x, y: (this.rnd() * 2 - 1) * FIELD.y }; } const b = this.add(kind, p.x, p.y); b.size = size; if (kind === 'heavy') { b.worth = 9; this.once('Too large. Not for long.', 2.8, 1); } this.emit({ type: 'spawn', pos: { ...b.pos }, kind });
+  }
+  /** a giant aims, hurls itself over your line, and lies dazed; true while it does */
+  private loom(b: Body, m: Mind, dt: number): boolean {
+    const v = this.view, h = v.head.pos, a = v.act, at = () => { const l = dist(h, b.pos) || 1; b.aim.x = (h.x - b.pos.x) / l; b.aim.y = (h.y - b.pos.y) / l; }; if (b.stun > 0) { b.tell = 0; b.dart = false; return false; }
+    if (b.dart) {
+      m.timer -= dt; b.vel.x = b.aim.x * GIANT.speed; b.vel.y = b.aim.y * GIANT.speed; b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; const R = this.big(b), i = m.lastCut ? -1 : v.line.findIndex((p, k) => k > 8 && dist(p, b.pos) < R * 0.8), held = i > 0 && this.has('hold'); if (i > 0 && !held) { m.lastCut = 1; this.cut(i); }
+      if (m.timer > 0 && !held && Math.abs(b.pos.x) < FIELD.x - 0.5 && Math.abs(b.pos.y) < FIELD.y - 0.5) return true;
+      b.dart = false; b.vel.x *= 0.2; b.vel.y *= 0.2; if (!held && m.at < 1 && this.rnd() < GIANT.twice[a]!) { m.at = 1; b.tell = 0.3; at(); this.emit({ type: 'tell', pos: { ...b.pos } }); return true; } m.at = 0; b.stun = GIANT.daze; m.timer = GIANT.rest[a]! * (0.8 + 0.4 * this.rnd()); this.shed(b); this.once('Dazed. Go round it now.', 2.6); return true;
+    }
+    if (b.tell > 0) { b.tell = Math.min(1, b.tell + dt / GIANT.tell[a]!); if (b.tell < 0.62) at(); const f = Math.exp(-dt * 6); b.vel.x *= f; b.vel.y *= f; b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; if (b.tell >= 1) { b.tell = 0; b.dart = true; m.timer = GIANT.time; m.lastCut = 0; this.emit({ type: 'dart', pos: { ...b.pos } }); } return true; }
+    if ((m.timer -= dt) > 0 || this.leaving || b.born < 1 || v.safe > 0 || Math.abs(b.pos.x) > FIELD.x || Math.abs(b.pos.y) > FIELD.y || v.bodies.some((o) => o !== b && o.kind === 'heavy' && (o.tell > 0 || o.dart))) return false;
+    b.tell = 0.01; m.at = 0; at(); this.emit({ type: 'tell', pos: { ...b.pos } }); this.once('It aims at you. Step aside.', 2.6); return true;
+  }
+  /** smaller ones come off a giant where it lands: from a star they are sharp */
+  private shed(b: Body) {
+    const v = this.view, n = GIANT.shed[v.act]!; if (!n || v.bodies.filter((o) => o.falling < 0 && o.size >= GROW.small && o.size < GROW.large).length > 6 + v.act) return; const a0 = this.rnd() * 6.28, R = this.big(b);
+    for (let i = 0; i < n; i++) { const a = a0 + (i / n) * 6.2832, x = Math.cos(a), y = Math.sin(a), kind: Kind = v.act === 3 && !i ? 'swift' : 'kin', o = this.add(kind, clamp(b.pos.x + x * R, -FIELD.x, FIELD.x), clamp(b.pos.y + y * R, -FIELD.y, FIELD.y)); o.size = 0.85 + 0.3 * this.rnd(); o.hue = b.hue; o.vel.x = x * 6; o.vel.y = y * 6; o.stun = 0.6; this.emit({ type: 'spawn', pos: { ...o.pos }, kind }); }
+    b.size = Math.max(GROW.large + 0.05, b.size * 0.92);
   }
   private hunt(b: Body, dt: number) {
     const v0 = this.view;
     if (b.kind === 'other') { this.think(b, dt); this.keep(b, dt); if (!this.rivals.get(b.id)?.calm) this.fence(b, this.minds.get(b.id)!, dt); return; }
     if (v0.tile) { const mate = b.mate >= 0 && b.mate < b.id ? v0.bodies.find((q) => q.id === b.mate) : undefined; this.wrap(b.pos, mate ? mate.pos : v0.head.pos); }
-    const v = v0, m = this.minds.get(b.id)!, h = v.head.pos, dx = h.x - b.pos.x, dy = h.y - b.pos.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d; let sp = this.acts[v.act]!.speed * m.pace * (1 + 0.3 * clamp((this.waveT - 8) / 20) + 2 * clamp((this.waveT - 22) / 30)), ac = 11, ax = 0, ay = 0;
+    const v = v0, m = this.minds.get(b.id)!, at = this.side(b.pos), h = at > 0 ? v.head.pos : { x: -v.head.pos.x, y: -v.head.pos.y }, dx = h.x - b.pos.x, dy = h.y - b.pos.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d; let sp = this.acts[v.act]!.speed * m.pace * (1 + 0.3 * clamp((this.waveT - 8) / 20) + 2 * clamp((this.waveT - 22) / 30)), ac = 11, ax = 0, ay = 0;
     if (b.gift) { b.pos.y += Math.sin(v.time * 1.4 + b.id) * 0.0012; return; }
     if (v.will) { this.pull(b, m, dt); return; }
-    if (v.twist === 'scale') { if (v.act >= LAST) return; if (b.size < GROW.small) { b.vel.x = Math.cos(b.id * 2.4 + v.time * 0.3) * 0.35; b.vel.y = Math.sin(b.id * 1.7 + v.time * 0.24) * 0.35; b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; this.keep(b, dt); return; } if (b.size > GROW.large) sp *= 0.8; }
+    if (v.twist === 'scale') { if (v.act >= LAST) return; if (b.size < GROW.small) { b.vel.x = Math.cos(b.id * 2.4 + v.time * 0.3) * 0.35; b.vel.y = Math.sin(b.id * 1.7 + v.time * 0.24) * 0.35; b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; this.keep(b, dt); return; } if (b.size > GROW.large) { if (this.loom(b, m, dt)) return; sp *= 0.8; } else if (b.kind === 'heavy') { b.tell = 0; b.dart = false; } }
     if (b.kind === 'sleeper') { b.pos.x += Math.cos(v.time * 0.5) * 0.12 * dt; b.pos.y += Math.sin(v.time * 0.7) * 0.12 * dt; return; }
     if (b.stun > 0) { b.stun -= dt; const f = Math.exp(-dt * 3.4); b.vel.x *= f; b.vel.y *= f; }
     else {
-      const wide = clamp((d - 1.4) / 4), side = m.flank * 0.8 * wide, afraid = v.blaze > 0.2 && !b.dart && d < 5 && b.size <= GROW.large; ax = ux - uy * side; ay = uy + ux * side; if (afraid) { ax = -ux; ay = -uy; sp *= 0.6; b.tell = 0; }
+      const wide = clamp((d - 1.4) / 4), side = m.flank * 0.8 * wide, afraid = v.blaze > 0.2 && !b.dart && d < 5 && b.size <= GROW.large; ax = ux - uy * side; ay = uy + ux * side; if (this.twin && b.kind !== 'swift' && (m.flank < 0.55 || b.mate >= 0) && d > (Math.hypot(b.pos.x, b.pos.y) > 3.6 ? 1.2 : MIRROR.near) + 8 * clamp((this.waveT - MIRROR.late) / 10)) { const e = this.nook(b.id), x = e.x - b.pos.x, y = e.y - b.pos.y, l = Math.max(0.6, Math.hypot(x, y)); ax = x / l; ay = y / l; } if (afraid) { ax = -ux; ay = -uy; sp *= 0.6; b.tell = 0; }
       if (b.kind === 'heavy') { sp *= 0.62; ac = 4; }
       if (b.kind === 'swift') {
         m.timer -= dt;
         if (b.dart) { if (m.timer <= 0 || (!v.tile && m.timer < 0.45 && (Math.abs(b.pos.x) > FIELD.x - 0.4 || Math.abs(b.pos.y) > FIELD.y - 0.4))) { b.dart = false; b.vel.x *= 0.25; b.vel.y *= 0.25; b.stun = 2; m.timer = 2.2 + this.rnd() * 1.2; } else { const ox = b.pos.x, oy = b.pos.y; b.vel.x = b.aim.x * 15; b.vel.y = b.aim.y * 15; b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; if (m.lastCut === 0) this.slash({ x: ox, y: oy }, b.pos, m); if (this.off(b)) { b.dart = false; b.vel.x = b.vel.y = 0; b.stun = 2.6; m.timer = 2.6; } return; } } // lured into the dark sun: dazed
-        else if (b.tell > 0) { const t = v.line[Math.floor(v.line.length * m.at)] ?? h; b.tell = Math.min(1, b.tell + dt / 0.85); if (b.tell < 0.6) { const l = dist(t, b.pos) || 1; b.aim.x = (t.x - b.pos.x) / l; b.aim.y = (t.y - b.pos.y) / l; } sp = 0; ac = 16; if (b.tell >= 1) { b.tell = 0; b.dart = true; m.timer = 0.55; m.lastCut = 0; this.emit({ type: 'dart', pos: { ...b.pos } }); return; } }
+        else if (b.tell > 0) { const q = v.line[Math.floor(v.line.length * m.at)], t = q ? { x: q.x * at, y: q.y * at } : h; b.tell = Math.min(1, b.tell + dt / 0.85); if (b.tell < 0.6) { const l = dist(t, b.pos) || 1; b.aim.x = (t.x - b.pos.x) / l; b.aim.y = (t.y - b.pos.y) / l; } sp = 0; ac = 16; if (b.tell >= 1) { b.tell = 0; b.dart = true; m.timer = 0.55; m.lastCut = 0; this.emit({ type: 'dart', pos: { ...b.pos } }); return; } }
         else { if (d < 3.4) { ax -= ux * 1.7; ay -= uy * 1.7; } if (m.timer <= 0 && !afraid && b.born >= 1 && v.lineLen > 3.5 && (v.tile || Math.abs(b.pos.x) < FIELD.x)) { b.tell = 0.01; m.at = 0.3 + this.rnd() * 0.45; this.emit({ type: 'tell', pos: { ...b.pos } }); } }
       }
       for (const o of v.bodies) { if (o === b || o.falling >= 0) continue; const ox = b.pos.x - o.pos.x, oy = b.pos.y - o.pos.y, q = Math.hypot(ox, oy) || 0.01, w = this.big(b) + this.big(o) + 0.16; if (q < w) { const f = (1 - q / w) * 3; ax += (ox / q) * f; ay += (oy / q) * f; } }
@@ -300,6 +333,13 @@ export class Game {
   }
   /** nobody crosses the line you have drawn; the heavy ones lean on it until it gives */
   private fence(b: Body, m: Mind, dt: number) {
+    if (this.twin) { // two lines: the nearer one holds it
+      let near = 1e9, turn = false; for (let i = 4; i < this.view.line.length; i++) { const p = this.view.line[i]!, a = Math.hypot(b.pos.x - p.x, b.pos.y - p.y), c = Math.hypot(b.pos.x + p.x, b.pos.y + p.y); if (a < near) { near = a; turn = false; } if (c < near) { near = c; turn = true; } }
+      if (turn) { b.pos.x *= -1; b.pos.y *= -1; this.wall(b, m, dt); b.pos.x *= -1; b.pos.y *= -1; return; }
+    }
+    this.wall(b, m, dt);
+  }
+  private wall(b: Body, m: Mind, dt: number) {
     const L = this.view.line, w = this.big(b) + 0.05, B = this.box; let best = w, at = -1, way = this.ways[0]!; for (const q of this.ways) { const bx = b.pos.x + q.x, by = b.pos.y + q.y; if (bx < B.x0 - w || bx > B.x1 + w || by < B.y0 - w || by > B.y1 + w) continue; for (let i = 4; i < L.length; i++) { const p = L[i]!, x = bx - p.x; if (x > w || x < -w) continue; const y = by - p.y, d = Math.hypot(x, y); if (d < best) { best = d; at = i; way = q; } } }
     if (at < 0) { b.lean = Math.max(0, b.lean - dt * 2); m.prick = Math.max(0, m.prick - dt); return; }
     const p = way.x || way.y ? { x: L[at]!.x - way.x, y: L[at]!.y - way.y } : L[at]!, d = best || 0.01; b.pos.x = p.x + ((b.pos.x - p.x) / d) * w; b.pos.y = p.y + ((b.pos.y - p.y) / d) * w; if (!this.view.tile && b.born >= 1 && (Math.abs(b.pos.x) > FIELD.x - 0.3 || Math.abs(b.pos.y) > FIELD.y - 0.3)) { b.pos.x = clamp(2 * p.x - b.pos.x, -FIELD.x + 0.3, FIELD.x - 0.3); b.pos.y = clamp(2 * p.y - b.pos.y, -FIELD.y + 0.3, FIELD.y - 0.3); } // never pushed out over the edge: it slips under the line
@@ -315,16 +355,16 @@ export class Game {
   }
   /** out of the dark sun; true if it was in */
   private off(b: Body) { const w = this.view.well; if (!w || b.gift) return false; const x = b.pos.x - w.pos.x, y = b.pos.y - w.pos.y, q = Math.hypot(x, y) || 1, e = w.r + this.big(b) + 0.1; if (q >= e) return false; b.pos.x = w.pos.x + (x / q) * e; b.pos.y = w.pos.y + (y / q) * e; return true; }
-  private keep(b: Body, dt: number) { if (b.born < 1 || this.view.tile) return; const h = this.view.head.pos, near = (q: number, w: number, F: number) => F - (q * w > 0 && Math.abs(q) > F - 1.3 ? 0.1 : 0.8), X = near(h.x, b.pos.x, FIELD.x), Y = near(h.y, b.pos.y, FIELD.y), k = 1 - Math.exp(-dt * 9); if (Math.abs(b.pos.x) > X) b.pos.x += (Math.sign(b.pos.x) * X - b.pos.x) * k; if (Math.abs(b.pos.y) > Y) b.pos.y += (Math.sign(b.pos.y) * Y - b.pos.y) * k; b.pos.x = clamp(b.pos.x, -FIELD.x - 0.3, FIELD.x + 0.3); b.pos.y = clamp(b.pos.y, -FIELD.y - 0.3, FIELD.y + 0.3); }
-  private slash(a: Vec, b: Vec, m: Mind) { const L = this.view.line; for (const w of this.ways) for (let i = 6; i < L.length - 1; i++) if (crosses(w.x || w.y ? { x: a.x + w.x, y: a.y + w.y } : a, w.x || w.y ? { x: b.x + w.x, y: b.y + w.y } : b, L[i]!, L[i + 1]!)) { m.lastCut = 1; this.cut(i); return; } }
-  private cut(i: number) {
-    const v = this.view, at = { ...v.line[i]! }, keep = Math.floor((i * FEEL.step) / this.space()); this.path.length = Math.min(this.path.length, i); const lost = keep < v.beads.length ? this.scatter(keep, 2.2, 4) : 0;
+  private keep(b: Body, dt: number) { if (b.born < 1 || this.view.tile) return; const h = this.view.head.pos, near = (q: number, w: number, F: number) => F - ((this.twin || q * w > 0) && Math.abs(q) > F - 1.3 ? 0.1 : 0.8), X = near(h.x, b.pos.x, FIELD.x), Y = near(h.y, b.pos.y, FIELD.y), k = 1 - Math.exp(-dt * 9); if (Math.abs(b.pos.x) > X) b.pos.x += (Math.sign(b.pos.x) * X - b.pos.x) * k; if (Math.abs(b.pos.y) > Y) b.pos.y += (Math.sign(b.pos.y) * Y - b.pos.y) * k; b.pos.x = clamp(b.pos.x, -FIELD.x - 0.3, FIELD.x + 0.3); b.pos.y = clamp(b.pos.y, -FIELD.y - 0.3, FIELD.y + 0.3); }
+  private slash(a: Vec, b: Vec, m: Mind, flip = false) { const L = this.view.line; for (const w of this.ways) for (let i = 6; i < L.length - 1; i++) if (crosses(w.x || w.y ? { x: a.x + w.x, y: a.y + w.y } : a, w.x || w.y ? { x: b.x + w.x, y: b.y + w.y } : b, L[i]!, L[i + 1]!)) { m.lastCut = 1; this.cut(i, flip); return; } if (this.twin && !flip) this.slash({ x: -a.x, y: -a.y }, { x: -b.x, y: -b.y }, m, true); }
+  private cut(i: number, flip = false) {
+    const v = this.view, at = flip ? { x: -v.line[i]!.x, y: -v.line[i]!.y } : { ...v.line[i]! }, keep = Math.floor((i * FEEL.step) / this.space()); this.path.length = Math.min(this.path.length, i); const lost = keep < v.beads.length ? this.scatter(keep, 2.2, 4) : 0;
     v.chord.fly = -1; this.emit({ type: 'cut', pos: at, lost }); this.count();
   }
   /** all beads beyond the first `keep` fly off, in at most `most` pieces */
   private scatter(keep: number, sp: number, most: number): number {
     const v = this.view, had = v.beads.length, off = v.beads.splice(keep), far = Math.round((this.extra * off.length) / Math.max(1, had)), all = off.length + far, k = Math.min(most, off.length), a0 = this.rnd() * 6.28; this.extra -= far; this.ease.length = v.beads.length;
-    for (let i = 0; i < k; i++) { const q = off[Math.floor(((i + 0.5) * off.length) / k)]!, a = a0 + (i / k) * 6.2832 + (this.rnd() - 0.5) * 0.6, f = sp * (0.75 + this.rnd() * 0.5); v.loose.push({ id: this.ids++, pos: { ...q.pos }, vel: { x: Math.cos(a) * f, y: Math.sin(a) * f }, hue: q.hue, life: 1, n: Math.floor((all * (i + 1)) / k) - Math.floor((all * i) / k) }); }
+    for (let i = 0; i < k; i++) { const q = off[Math.floor(((i + 0.5) * off.length) / k)]!, w = this.twin && i % 2 ? -1 : 1 /* half of them from the twin's line */, a = a0 + (i / k) * 6.2832 + (this.rnd() - 0.5) * 0.6, f = sp * (0.75 + this.rnd() * 0.5); v.loose.push({ id: this.ids++, pos: { x: q.pos.x * w, y: q.pos.y * w }, vel: { x: Math.cos(a) * f, y: Math.sin(a) * f }, hue: q.hue, life: 1, n: Math.floor((all * (i + 1)) / k) - Math.floor((all * i) / k) }); }
     return all;
   }
   /** one becomes you without a loop */
@@ -340,7 +380,7 @@ export class Game {
   private shock(p: Vec, reach: number, k: number, stun: number) { for (const b of this.view.bodies) { if (b.falling >= 0 || b.gift) continue; const dx = b.pos.x - p.x, dy = b.pos.y - p.y, d = Math.hypot(dx, dy) || 1; if (d < reach) { const f = k * (1.15 - d / reach); b.vel.x = (dx / d) * f; b.vel.y = (dy / d) * f; b.stun = Math.max(b.stun, stun); b.tell = 0; b.dart = false; } } }
 
   // ---------------------------------------------------------------- the line
-  private count() { const v = this.view, n = v.beads.length + this.extra; v.you = v.will && v.phase !== 'title' ? v.bodies.reduce((q, b) => q + (b.falling < 0 ? 1 : 0), 0) : 1 + n; v.top = Math.max(v.top, v.you); v.reach = Math.min(FEEL.most, FEEL.reach + FEEL.perBead * n) * (this.has('long') ? 1.4 : 1) + (this.learning && v.phase === 'play' ? 2 : 0) + (v.act >= LAST && v.phase === 'play' ? 5 : 0); }
+  private count() { const v = this.view, n = v.beads.length + this.extra; v.you = v.will && v.phase !== 'title' ? v.bodies.reduce((q, b) => q + (b.falling < 0 ? 1 : 0), 0) : 1 + n; v.top = Math.max(v.top, v.you); v.reach = this.twin ? Math.min(MIRROR.most, MIRROR.reach + MIRROR.perBead * n) : Math.min(FEEL.most, FEEL.reach + FEEL.perBead * n) * (this.has('long') ? 1.4 : 1) + (this.learning && v.phase === 'play' ? 2 : 0) + (v.act >= LAST && v.phase === 'play' ? 5 : 0); }
   private bead(p: Vec, hue: number) { const v = this.view; if (v.beads.length >= 90) this.extra++; else { v.beads.push({ pos: { ...p }, hue, age: 0 }); this.ease.push(0); } this.count(); }
   private space() { const v = this.view; return Math.min(FEEL.spacing, Math.max(0.02, (v.lineLen - 0.25) / Math.max(1, v.beads.length))); }
   private draw() { // the line as it is now, exactly as long as it may be
@@ -354,8 +394,24 @@ export class Game {
       q.age += dt; const e = (this.ease[k] = Math.min(1, this.ease[k]! + dt * 1.8)), g = e >= 1 ? 1 : 1 - Math.exp(-dt * (5 + 70 * e * e)); q.pos.x += (x - q.pos.x) * g; q.pos.y += (y - q.pos.y) * g;
     }
   }
+  /** 'mirror': your line up to its i-th point, and its image: one closed shape round the middle */
+  private whole(i: number) { const p = this.view.line.slice(0, i + 1).map((q) => ({ x: q.x, y: q.y })); return [...p, ...this.mirror(p)]; }
+  /** 'mirror': has your head reached the twin's line? What you flew since the opposite place is one half, its image the other. */
+  private meets(from: Vec): boolean {
+    const v = this.view, L = v.line, h = v.head.pos; if (Math.hypot(h.x, h.y) < MIRROR.clear) return false; let len = 0; for (let i = 1; i < L.length; i++) {
+      const b = L[i]!, n = L[i + 1]; if (Math.hypot(b.x, b.y) < MIRROR.clear) return false; len += dist(L[i - 1]!, b); if (len < MIRROR.long) continue;
+      if (Math.hypot(b.x + h.x, b.y + h.y) >= FEEL.kind && !(n && crosses(from, h, { x: -b.x, y: -b.y }, { x: -n.x, y: -n.y }))) continue; const poly = this.whole(i); if (!inside({ x: 0, y: 0 }, poly) || !this.holds(poly)) continue;
+      this.path = this.mirror(this.path.slice(i)); /* what is left of the twin's line now hangs behind you, and yours behind the twin */ this.draw(); this.close(poly, false, false, true); return true;
+    }
+    return false;
+  }
+  /** the same, not yet there: how far is it? */
+  private nearly() {
+    const v = this.view, L = v.line, h = v.head.pos; v.join = null; if (!this.twin || v.chord.fly >= 0 || Math.hypot(h.x, h.y) < MIRROR.clear) return; let len = 0, at = -1, gap = MIRROR.show; for (let i = 1; i < L.length; i++) { const b = L[i]!; if (Math.hypot(b.x, b.y) < MIRROR.clear) break; len += dist(L[i - 1]!, b); if (len < MIRROR.long) continue; const d = Math.hypot(b.x + h.x, b.y + h.y); if (d < gap) { gap = d; at = i; } }
+    if (at < 0) return; const poly = this.whole(at); if (inside({ x: 0, y: 0 }, poly)) v.join = { at: { x: -L[at]!.x, y: -L[at]!.y }, gap, count: this.taken([poly]).length };
+  }
   private crossing(from: Vec) { // have you come back to yourself? Round the dark sun, which draws your line in, close by is enough
-    const v = this.view, L = v.line, h = v.head.pos; let s = 0, len = 0; for (let i = 1; i < L.length; i++) {
+    if (this.twin && this.meets(from)) return; const v = this.view, L = v.line, h = v.head.pos; let s = 0, len = 0; for (let i = 1; i < L.length; i++) {
       const a = L[i - 1]!, b = L[i]!; s += a.x * b.y - b.x * a.y; len += dist(a, b); if (len < 1.5) continue; const gap = Math.hypot(b.x - h.x, b.y - h.y), ring = !!v.well && len > v.well.r * 5 && gap < 0.75 + 0.45 * this.sway, near = ring || (len > 2.2 && gap < (v.act === LAST ? (v.twist === 'other' || v.will || v.twist === 'scale' ? 0.35 : 0.17) : this.learning ? FEEL.kind * 1.5 : FEEL.kind)); if (!near && !(i + 1 < L.length && crosses(from, h, b, L[i + 1]!))) continue;
       if (Math.abs(s + b.x * h.y - h.x * b.y) / 2 < FEEL.least) continue; const poly = L.slice(0, i + 1).map((q) => ({ x: q.x, y: q.y })); if (ring && gap >= FEEL.kind && !inside(v.well!.pos, poly)) continue; if (v.act !== LAST ? !this.holds(poly) : !this.final(poly)) continue; this.path.splice(0, i); this.close(poly, false); return;
     }
@@ -375,8 +431,10 @@ export class Game {
   /** the last loop of a level: round nobody, round the well, round the Other */
   private final(poly: Vec[]) { const v = this.view; if (v.twist === 'edge' || v.twist === 'still' || Math.abs(area(poly)) <= 1.2) return false; if (v.twist === 'well') return !!v.well && inside(v.well.pos, poly); if (v.will) { const all = v.bodies.filter((b) => b.falling < 0); return all.length > 0 && !this.queue.length && all.every((b) => inside(b.pos, poly)); } if (v.twist === 'scale') return v.bodies.some((b) => inside(b.pos, poly)); if (v.twist === 'other' && this.rivals.size) return v.bodies.some((b) => b.kind === 'other' && inside(b.pos, poly)); return true; }
   private save(c: Vec, n: number) { const v = this.view; v.breath = 0; v.lives = 1; this.phase('play'); v.safe = 1.6; this.lines = []; this.emit({ type: 'saved', pos: { ...c } }); this.shock(c, 5, 8, 0.9); this.ignite(n, v.head.pos, 2); }
+  /** every loop is there twice: the gift 'elsewhere', or 'mirror' */
+  private get twice() { return (this.twin || this.has('elsewhere')) && !this.view.choosing; }
   /** a line across itself with nobody inside is not a loop */
-  private holds(poly: Vec[]) { const v = this.view, polys = this.has('elsewhere') && !v.choosing ? [poly, this.mirror(poly)] : [poly]; return v.loose.some((l) => l.life < 0.9 && polys.some((p) => this.within(l.pos, p))) || this.taken(polys).length > 0; }
+  private holds(poly: Vec[]) { const v = this.view, polys = this.twice ? [poly, this.mirror(poly)] : [poly]; return v.loose.some((l) => l.life < 0.9 && polys.some((p) => this.within(l.pos, p))) || this.taken(polys).length > 0; }
   private taken(polys: Vec[][], also?: Set<number>): Body[] {
     const v = this.view, set = v.bodies.filter((b) => b.falling < 0 && b.born > 0.25 && (also?.has(b.id) || polys.some((p) => this.within(b.pos, p))));
     if (this.has('kindle')) for (let i = 0; i < set.length; i++) { if (set[i]!.gift) continue; for (const o of v.bodies) if (!o.gift && o.falling < 0 && !set.includes(o) && dist(o.pos, set[i]!.pos) < 1.5) set.push(o); }
@@ -384,8 +442,8 @@ export class Game {
   }
   private mirror(p: Vec[]) { return p.map((q) => ({ x: -q.x, y: -q.y })); }
   /** a loop is closed: who is in it falls */
-  private close(poly: Vec[], clicked: boolean, ghost = false) {
-    const v = this.view, twin = this.has('elsewhere') && !ghost && !v.choosing, polys = twin ? [poly, this.mirror(poly)] : [poly]; for (let k = 0; k < this.ease.length; k++) this.ease[k] = 0;
+  private close(poly: Vec[], clicked: boolean, ghost = false, joined = false) {
+    const v = this.view, twin = this.twice && !ghost && !joined, polys = twin ? [poly, this.mirror(poly)] : [poly]; for (let k = 0; k < this.ease.length; k++) this.ease[k] = 0;
     if (v.act === LAST) { if (!ghost && this.final(poly)) { const o = v.bodies.find((b) => b.kind === 'other'); if (o) this.grasp(o); this.hollow(poly, v.will || v.twist === 'scale' ? v.bodies.filter((b) => b.falling < 0) : [], false, false); if (v.twist === 'scale') this.leaving = true; this.lines = []; v.one = 1e-4; v.hint = null; this.emit({ type: 'last', pos: centre(poly) }); } return; }
     let set = this.taken(polys, clicked ? this.snapped : undefined); const gift = set.find((b) => b.gift); if (gift) { this.take(gift); set = [gift]; } const all = set.length; set = set.filter((b) => b.kind !== 'other' || !this.unring(b));
     for (const l of [...v.loose]) if (polys.some((p) => this.within(l.pos, p))) this.pick(l);
@@ -393,13 +451,13 @@ export class Game {
     if (!set.length && all) { this.hollow(poly, [], false, ghost); return; }
     if (!set.length) {
       const rest = v.bodies.filter((b) => b.falling < 0 && !b.gift); if (v.full >= 1 && rest.length && !ghost) { v.full = 0; const most = rest.filter((b) => b.kind !== 'other' || !this.unring(b)); this.hollow(poly, most, true, false); this.once('There is no outside.', 2.6, 0.9); this.hush = 0.2; this.empty = 0; return; }
-      if (!ghost) { this.hollow(poly, [], false, false); if (clicked) { v.chord.wait = v.phase === 'down' ? 0.5 : 0; this.empty++; } } return;
+      if (!ghost) { this.hollow(poly, [], false, false); if (twin && this.twin) this.hollow(polys[1]!, [], false, false); if (clicked) { v.chord.wait = v.phase === 'down' ? 0.5 : 0; this.empty++; } } return;
     }
-    this.empty = 0; const own = twin ? set.filter((b) => this.within(b.pos, poly) || !this.within(b.pos, polys[1]!)) : set, other = set.filter((b) => !own.includes(b)); if (own.length) this.hollow(poly, own, false, ghost); if (other.length) this.hollow(polys[1]!, other, false, true);
+    this.empty = 0; const own = twin ? set.filter((b) => this.within(b.pos, poly) || !this.within(b.pos, polys[1]!)) : set, other = set.filter((b) => !own.includes(b)); if (own.length || this.twin) this.hollow(poly, own, false, ghost, 0, joined); if (other.length || (twin && this.twin)) this.hollow(polys[1]!, other, false, !this.twin); if (joined) v.hint = null;
     if (this.has('echo') && !ghost && !gift) this.echoes.push({ t: 0.5, poly: grown(poly, centre(poly), 1.45) });
   }
-  private hollow(poly: Vec[], set: Body[], out: boolean, ghost: boolean, theirs = 0) {
-    const v = this.view, h: Hollow = { id: this.ids++, poly: thin(poly, 96), c: centre(poly), r: Math.sqrt(Math.abs(area(poly)) / Math.PI), age: 0, life: set.length ? (out ? 1.05 : 0.24 + 0.022 * set.length) : 0.3, caught: 0, total: set.length, hue: set[0]?.hue ?? v.head.hue, state: 0, out, ghost, theirs: theirs > 0 };
+  private hollow(poly: Vec[], set: Body[], out: boolean, ghost: boolean, theirs = 0, joined = false) {
+    const v = this.view, h: Hollow = { id: this.ids++, poly: thin(poly, 96), c: centre(poly), r: Math.sqrt(Math.abs(area(poly)) / Math.PI), age: 0, life: set.length ? (out ? 1.05 : 0.24 + 0.022 * set.length) : 0.3, caught: 0, total: set.length, hue: set[0]?.hue ?? v.head.hue, state: 0, out, ghost, theirs: theirs > 0, joined };
     v.hollows.push(h); this.falls.set(h.id, { next: out ? 0.45 : 0.07, taken: 0, raw: 0, theirs }); for (const b of set) { if (v.tile) { const w = this.within(b.pos, poly); if (w) { b.pos.x += w.x; b.pos.y += w.y; } else this.wrap(b.pos, h.c); } b.falling = h.id; b.held = false; b.tell = 0; b.dart = false; b.lean = 0; } this.emit({ type: 'close', hollow: h });
   }
   private collapse(dt: number) {
@@ -414,7 +472,7 @@ export class Game {
         h.age = 0; if (!h.total) { h.state = 2; continue; } h.state = 1; if (!f.taken) continue; if (h.theirs) { const o = this.rivals.get(f.theirs); if (o) o.o.beads += f.raw; this.emit({ type: 'steal', pos: { ...h.c }, n: f.taken, hue: h.hue }); continue; } const n = f.taken, bonus = Math.min(40, Math.floor((n * n) / FEEL.bonus)), more = this.has('many') && n >= 4 ? bonus * 2 + n : bonus; for (let i = 0; i < more; i++) this.bead(h.c, i % 2 ? this.tint() : h.hue);
         if (n > 0) this.waveT = Math.min(this.waveT, 14); if (v.twist === 'scale') this.swell(Math.min(0.5, n * n * GROW.many)); v.chain = v.time - this.lastGather < FEEL.streak ? v.chain + 1 : 1; this.lastGather = v.time; if (n >= 3) v.stars.push({ pos: { ...h.c }, n, hue: h.hue, age: 0 }); if (!h.out) this.fill(n);
         this.emit({ type: 'gather', pos: { ...h.c }, n, gain: f.raw + more, chain: v.chain, hue: h.hue, out: h.out }); if (v.twist === 'night') v.flares.push({ pos: { ...h.c }, r: h.out ? 14 : Math.min(8, 2.8 + 0.5 * n), life: 1 }); if (v.phase === 'down') this.save(h.c, n); else if (v.phase === 'play') this.ignite(n, v.head.pos);
-        if (n >= FEEL.heal && !h.out && !v.will && v.lives < v.most) { v.lives++; this.emit({ type: 'heal', pos: { ...v.head.pos }, lives: v.lives }); }
+        if (n >= (this.twin ? MIRROR.heal : FEEL.heal) && !h.out && !v.will && v.lives < v.most) { v.lives++; this.emit({ type: 'heal', pos: { ...v.head.pos }, lives: v.lives }); }
         if (this.has('spark') && n >= 3) for (let i = 0; i < Math.min(4, 1 + Math.floor((n - 3) / 2)); i++) { const a = this.rnd() * 6.28; v.sparks.push({ id: this.ids++, pos: { ...h.c }, vel: { x: Math.cos(a) * 7, y: Math.sin(a) * 7 }, hue: h.hue, age: 0 }); this.emit({ type: 'spark', from: { ...h.c }, hue: h.hue }); }
         if (n >= 5) { this.hush = Math.max(this.hush, 0.05); if (!this.has('tide')) this.shock(h.c, 3.5, 7, 0.5); } if (this.has('tide')) for (const b of v.bodies) { if (b.falling >= 0 || b.gift) continue; const dx = h.c.x - b.pos.x, dy = h.c.y - b.pos.y, d = Math.hypot(dx, dy) || 1; if (d < 7 && d > 0.8) { const q = 1.7 * (d - 0.6); b.vel.x = (dx / d) * q; b.vel.y = (dy / d) * q; b.stun = Math.max(b.stun, 1.1); b.tell = 0; b.dart = false; } }
         if (this.learning) { v.hint = null; this.lines = []; this.once('What you go round becomes you.', 3.2, 0.1); }
@@ -431,13 +489,13 @@ export class Game {
     const v = this.view, h = v.head; v.time += real; v.phaseT += real; for (const s of v.stars) s.age += real;
     if (this.lines.length && v.time >= this.lines[0]!.at) { const l = this.lines.shift()!; this.emit({ type: 'text', text: l.text, hold: l.hold }); if (this.lines[0]) this.lines[0].at = Math.max(this.lines[0].at, v.time + Math.min(l.hold, 2.2)); }
     if (v.phase === 'title') { const a = v.time * 1.5, R = 2.0; h.vel.x = -Math.sin(a) * R * 1.5; h.vel.y = Math.cos(a) * R * 1.5; h.pos.x = Math.cos(a) * R; h.pos.y = Math.sin(a) * R; this.lay(); v.reach = 9.5; this.draw(); for (const b of v.bodies) { const q = Math.atan2(b.pos.y, b.pos.x) - real * 0.5; b.pos.x = Math.cos(q) * 0.62; b.pos.y = Math.sin(q) * 0.62; } return; }
-    if (v.one > 0) { v.one = Math.min(1, v.one + real / 7); if (v.twist === 'scale') v.scale = 5 + v.one; v.flow = 1; v.back = 0; const f = Math.exp(-real * 1.2); h.pos.x *= f; h.pos.y *= f; v.slow = 1; this.path = []; this.draw(); this.seat(real); this.collapse(real); if (v.one >= 1 && v.phase !== 'end') { this.phase('end'); this.won(); this.learnt(); this.say(LEVELS[this.level]!.end, 6, 0.6); } return; }
+    if (v.one > 0) { v.one = Math.min(1, v.one + real / 7); if (v.twist === 'scale') v.scale = 5 + v.one; v.flow = 1; v.back = 0; const f = Math.exp(-real * 1.2); h.pos.x *= f; h.pos.y *= f; v.slow = 1; this.path = []; this.draw(); this.seat(real); this.collapse(real); if (v.one >= 1 && v.phase !== 'end') { this.phase('end'); this.won(); this.learnt(); this.say(levelAt(this.level).end, 6, 0.6); } return; }
     if (v.phase === 'end') return;
     if (v.phase === 'over') { v.slow += (0.08 - v.slow) * (1 - Math.exp(-real * 9)); const q = real * v.slow; this.collapse(real); this.path.length = Math.max(0, Math.min(this.path.length, Math.floor(this.path.length * (1 - real * 2)))); this.draw(); for (const b of v.bodies) if (b.falling < 0) { b.pos.x += b.vel.x * q; b.pos.y += b.vel.y * q; } return; }
     const last = v.phase === 'down'; if (last && !v.hollows.some((q) => q.state === 0 && q.total > 0) && (v.breath -= real / this.gaspOf) <= 0) { this.over(); return; }
 
     // how fast time runs
-    let want = 1, soon = false; for (const b of v.bodies) { if (b.kind === 'sleeper' || b.falling >= 0 || b.stun > 0 || b.born < 1) continue; const dx = h.pos.x - b.pos.x, dy = h.pos.y - b.pos.y, d = Math.hypot(dx, dy) || 1, gap = d - this.big(b) - YOU, c = ((b.vel.x - h.vel.x) * dx + (b.vel.y - h.vel.y) * dy) / d; if (gap < 0.1 || (c > 0.5 && gap / c < 0.09)) soon = true; }
+    let want = 1, soon = false; for (const b of v.bodies) { if (b.kind === 'sleeper' || b.falling >= 0 || b.stun > 0 || b.born < 1) continue; const w = this.side(b.pos), dx = h.pos.x * w - b.pos.x, dy = h.pos.y * w - b.pos.y, d = Math.hypot(dx, dy) || 1, gap = d - this.big(b) - YOU, c = ((b.vel.x - h.vel.x * w) * dx + (b.vel.y - h.vel.y * w) * dy) / d; if (gap < 0.1 || (c > 0.5 && gap / c < 0.09)) soon = true; }
     if (last) want = 0.1; else if (soon && v.safe <= 0 && v.blaze <= 0 && this.breath > 0) { want = v.will ? 0.5 : FEEL.breath.slow; this.breath -= real; } else if (!soon) this.breath = Math.min(FEEL.breath.time, this.breath + FEEL.breath.refill * real);
     if (v.act === 0 && this.novice && this.waveIn > 0 && this.lesson < 2) { if (v.chord.ready && v.chord.count > 0 && v.lineLen > 3) { want = 0.05; if (this.lesson === 0) { this.lesson = 1; this.lines = []; this.say('Click. Your two ends meet.', 60); } } else if (this.lesson === 1 && v.chord.fly >= 0) this.lesson = 2; }
     if (v.will) { v.will.ready = Math.min(1, v.will.ready + (real * v.slow) / DARK.wait); v.will.burst = Math.max(0, v.will.burst - real * 2.5); v.halt = Math.max(0, v.halt - real); if (this.hint < 2 && v.act < LAST && v.chord.count >= 2 && v.will.ready >= 1 && (this.hint || !this.lines.length)) { if (!this.hint) this.say('Click. Leap apart.', 4); this.hint += real / 4; if (this.hint < 1) want = 0.05; else this.hint = 2; } }
@@ -474,12 +532,12 @@ export class Game {
   private chord(dt: number) {
     const v = this.view, c = v.chord; c.wait = Math.min(1, c.wait + dt / FEEL.wait);
     if (c.fly >= 0) { const end = v.line[v.line.length - 1]!, d = dist(end, v.head.pos); c.fly += dt / clamp(d / FEEL.snap, 0.05, 0.2); if (c.fly >= 1) { c.fly = -1; const poly = v.line.map((q) => ({ x: q.x, y: q.y })); this.path = []; this.draw(); this.close(poly, true); this.snapped.clear(); } return; }
-    c.ready = c.wait >= 1 && v.lineLen > 2; if (this.tick++ % 3) return; const polys = v.lineLen > 2 ? (this.has('elsewhere') && !v.choosing ? [v.line, this.mirror(v.line)] : [v.line]) : [], set = polys.length ? this.taken(polys) : []; for (const b of v.bodies) b.held = set.includes(b); c.count = set.length;
+    c.ready = c.wait >= 1 && v.lineLen > 2; if (this.tick++ % 3) return; this.nearly(); const polys = v.lineLen > 2 ? (this.twice ? [v.line, this.mirror(v.line)] : [v.line]) : [], set = polys.length ? this.taken(polys) : []; for (const b of v.bodies) b.held = set.includes(b); c.count = set.length;
     if (c.count > this.wasCount) this.emit({ type: 'enter', count: c.count, pos: { ...set[set.length - 1]!.pos } }); this.wasCount = c.count;
   }
   private drift(dt: number) {
     const v = this.view, h = v.head.pos, mend = false; for (const l of [...v.loose]) {
-      l.life -= dt / (FEEL.loose * (mend ? 2 : 1)); const f = Math.exp(-dt * 1.4), dx = h.x - l.pos.x, dy = h.y - l.pos.y, d = Math.hypot(dx, dy) || 1e-6, old = l.life < 0.9; l.vel.x *= f; l.vel.y *= f;
+      l.life -= dt / (FEEL.loose * (mend ? 2 : 1)); const w = this.side(l.pos), f = Math.exp(-dt * 1.4), dx = h.x * w - l.pos.x, dy = h.y * w - l.pos.y, d = Math.hypot(dx, dy) || 1e-6, old = l.life < 0.9; l.vel.x *= f; l.vel.y *= f;
       if (old && (mend || d < FEEL.grab * 1.8)) { const g = mend ? 16 : 26; l.vel.x += (dx / d) * g * dt; l.vel.y += (dy / d) * g * dt; } l.pos.x += l.vel.x * dt; l.pos.y += l.vel.y * dt; if (v.tile) this.wrap(l.pos, h); else { l.pos.x = clamp(l.pos.x, -FIELD.x, FIELD.x); l.pos.y = clamp(l.pos.y, -FIELD.y, FIELD.y); }
       if (old && d < FEEL.grab * 0.6) this.pick(l); else if (l.life <= 0) { v.loose.splice(v.loose.indexOf(l), 1); const b = this.add('kin', l.pos.x, l.pos.y, 0.3); b.was = true; b.hue = l.hue; b.worth = l.n; b.stun = 0.5; this.emit({ type: 'forget', pos: { ...l.pos }, hue: l.hue }); this.once(v.will ? 'What it loses is you again.' : 'What you lose forgets you.', 3); }
     }
@@ -494,14 +552,14 @@ export class Game {
   }
   /** something has you: a light goes out and the whole line breaks */
   private hit(by?: Body) {
-    const v = this.view, h = v.head.pos; v.chain = 0; v.chord.fly = -1; this.path = []; this.breath = FEEL.breath.time; if (v.act > 0 || !this.novice) v.lives--; if (v.will && by && v.lives <= 0) { this.emit({ type: 'hurt', pos: { ...h }, lost: v.beads.length }); this.pass(by); return; } if (v.twist === 'scale') this.swell(-Math.min(GROW.hurt, this.grew));
+    const v = this.view, w = by ? this.side(by.pos) : 1, h = w > 0 ? v.head.pos : { x: -v.head.pos.x, y: -v.head.pos.y }; v.chain = 0; v.chord.fly = -1; this.path = []; this.breath = FEEL.breath.time; if (v.act > 0 || !this.novice) v.lives--; if (v.will && by && v.lives <= 0) { this.emit({ type: 'hurt', pos: { ...h }, lost: v.beads.length }); this.pass(by); return; } if (v.twist === 'scale') this.swell(-Math.min(GROW.hurt[v.act] ?? 0, this.grew));
     if (v.lives <= 0) { const all = this.scatter(0, 4, FEEL.pieces); this.count(); this.draw(); this.emit({ type: 'hurt', pos: { ...h }, lost: all }); this.gasp(); return; }
-    const lost = this.scatter(0, 6, FEEL.pieces); this.count(); this.draw(); v.safe = 1.8; this.emit({ type: 'hurt', pos: { ...h }, lost }); this.shock(h, 4, 10, 1);
+    const lost = this.scatter(0, 6, FEEL.pieces); this.count(); this.draw(); v.safe = 1.8; this.emit({ type: 'hurt', pos: { ...h }, lost }); this.shock(h, 4, 10, 1); if (this.twin) this.shock({ x: -h.x, y: -h.y }, 4, 10, 1);
   }
   private gap(b: Body, h: Vec) { const t = this.view.tile; let x = b.pos.x - h.x, y = b.pos.y - h.y; if (t) { x -= t.x * Math.round(x / t.x); y -= t.y * Math.round(y / t.y); } return Math.hypot(x, y); }
   private touch() {
     const v = this.view, h = v.head.pos; let gap = 9; for (const b of [...v.bodies]) {
-      if (b.falling >= 0 || b.gift || b.born < 0.4 || this.rivals.get(b.id)?.calm || ((v.will || v.twist === 'scale') && v.act >= LAST)) continue; const g = this.gap(b, h) - this.big(b) - YOU;
+      if (b.falling >= 0 || b.gift || b.born < 0.4 || this.rivals.get(b.id)?.calm || ((v.will || v.twist === 'scale') && v.act >= LAST)) continue; const g = (this.side(b.pos) > 0 ? this.gap(b, h) : Math.hypot(b.pos.x + h.x, b.pos.y + h.y)) - this.big(b) - YOU;
       if (v.twist === 'scale' && b.size < GROW.small) { if (g < 0.2) { this.emit({ type: 'dust', pos: { ...b.pos }, hue: b.hue }); this.swell(GROW.dust); v.bodies.splice(v.bodies.indexOf(b), 1); this.minds.delete(b.id); if (this.rnd() < 0.34) this.bead(b.pos, b.hue); } continue; }
       if (v.blaze > 0 && !this.learning && b.size <= GROW.large) { if (g > 0.14) continue; const more = Math.min(3, this.burned++); this.emit({ type: 'burn', pos: { ...b.pos }, n: this.burned, gain: b.worth + more, hue: b.hue, kind: b.kind }); if (v.twist === 'scale') this.swell(GROW.one * b.size, false); this.grasp(b, more, true); v.blaze = Math.min(v.blazeOf, v.blaze + 0.08); this.lastGather = v.time; this.hush = Math.max(this.hush, 0.025); continue; }
       if (b.kind === 'sleeper' || b.stun > 0) continue; gap = Math.min(gap, g); if (g > -0.13 || b.born < 1 || v.safe > 0 || v.blaze > 0) continue;
@@ -509,9 +567,14 @@ export class Game {
     }
     this.near = clamp((1.3 - gap) / 1.1); v.danger += (this.near - v.danger) * 0.06;
   }
+  /** 'mirror': one round; the next group comes when hardly anybody is left, and with nobody left it is won */
+  private groups(real: number) {
+    const v = this.view; if (this.rest >= 0) { if ((this.rest -= real) < 0) { this.lines = []; v.join = null; v.blaze = 0; v.one = 1e-4; this.emit({ type: 'last', pos: { x: 0, y: 0 } }); } return; }
+    if (v.hollows.some((q) => q.state === 0) || v.loose.length) return; const final = this.waveIn >= this.waves.length - 1; if (final && !this.alive) this.rest = 1.1; else if (!final && this.alive <= (this.waveIn ? MIRROR.few : 0)) { this.waveIn++; this.wave(); }
+  }
   /** groups, gifts, acts */
   private flow(real: number) {
-    const v = this.view; if (v.act >= LAST) return; if (v.will) { if (this.rest >= 0) { if ((this.rest -= real) < 0) this.begin(v.act + 1); } else if (!this.alive && !v.loose.length) this.over(); return; } if (v.choosing) { const gone = v.time - this.offered; if (gone > 14 && !v.hint) { const b = v.bodies.find((q) => q.gift); if (b) v.hint = { pos: b.pos, r: 1.05, a: 0 }; } return; } if (v.hint && v.act > 0) v.hint = null;
+    if (this.twin) { this.groups(real); return; } const v = this.view; if (v.act >= LAST) return; if (v.will) { if (this.rest >= 0) { if ((this.rest -= real) < 0) this.begin(v.act + 1); } else if (!this.alive && !v.loose.length) this.over(); return; } if (v.choosing) { const gone = v.time - this.offered; if (gone > 14 && !v.hint) { const b = v.bodies.find((q) => q.gift); if (b) v.hint = { pos: b.pos, r: 1.05, a: 0 }; } return; } if (v.hint && v.act > 0) v.hint = null;
     if (this.rest >= 0) { if ((this.rest -= real) < 0) { if (this.between) { this.between = false; this.waveIn++; this.wave(); } else { if (v.act === 0) this.known.lesson = true; this.begin(v.act + 1); } } return; }
     if (v.twist === 'scale') { if (!this.leaving || this.pending > 0.05) return; if (v.bodies.some((b) => !b.gift && b.falling < 0)) { this.pending = 1.5; return; } } const left = this.alive, W = this.waves, final = this.waveIn >= W.length - 1, busy = v.hollows.some((q) => q.state === 0) || v.loose.length > 0, gift = W[this.waveIn + 1] === '*';
     if (!final && (left === 0 || (left <= 2 && v.act > 0 && !gift)) && !busy) { this.waveIn++; this.wave(); } else if (final && left === 0 && !busy) { if (v.act < LAST - 1) this.offer(); else { this.rest = 1.1; } }

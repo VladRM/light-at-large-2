@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Bot, type Style } from '../src/outside/bot.ts';
 import { Game } from '../src/outside/game.ts';
-import { LEVELS } from '../src/outside/levels.ts';
+import { levelAt } from '../src/outside/levels.ts';
 import { FIELD, SIZE, type Vec } from '../src/outside/types.ts';
 
 const DT = 1 / 60;
@@ -40,7 +40,7 @@ function play(level: number, style: Style, seed: number) {
 
 export const runs = (level: number) => describe('whole runs', () => {
   for (const style of ['good', 'plain', 'slow'] as const) {
-    test(`${LEVELS[level]!.name}, ${style}, 8 seeds`, () => {
+    test(`${levelAt(level).name}, ${style}, 8 seeds`, () => {
       const bad: string[] = [];
       for (let seed = 1; seed <= 8; seed++) for (const f of play(level, style, seed).faults) bad.push(`seed ${seed}: ${f}`);
       expect(bad).toEqual([]);

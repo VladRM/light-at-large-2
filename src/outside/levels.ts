@@ -2,7 +2,7 @@ import type { Twist } from './types.ts';
 
 /** k kin, s swift, h heavy, p a pair, z sleeper, X an Other, o a ring closing in with you full, O a larger ring, * a gift in the middle. The next group comes when at most two are left. */
 export interface Act { waves: string[]; speed: number; /** 'dark': the light you hunt */ light?: { lives: number; style: 'slow' | 'plain' | 'good'; speed: number; /** from how far it shies away */ wary: number } }
-export interface Level { name: string; line: string; twist: Twist; acts: Act[]; /** said at its start; at its last loop; at its end */ first: string[]; last: string[]; end: string }
+export interface Level { name: string; /** the name its best is kept under, if not its number */ key?: string; line: string; twist: Twist; acts: Act[]; /** said at its start; at its last loop; at its end */ first: string[]; last: string[]; end: string }
 
 const END: Act = { waves: [], speed: 0 };
 export const LEVELS: Level[] = [
@@ -73,6 +73,17 @@ export const LEVELS: Level[] = [
     ],
   },
   {
+    name: 'The Mirror', key: 'mirror', line: 'You are two lights at once.', twist: 'mirror', first: ['You are both of these lights.', 'Half a circle is enough.'], last: [], end: 'There was only one of you.',
+    acts: [{ waves: ['zzz', 'kkkk', 'kkkkk', 'kkkkkk', 'kkkkkks', 'ppkkkk', 'kkkkkkks', 'kkkkkkkkss', 'hkkkkkkkkks'], speed: 2 }],
+  },
+  {
+    name: 'Larger', line: 'Whom you take makes you larger.', twist: 'scale', first: ['You are a grain of dust.', 'Whom you take makes you larger.'], last: ['Only one is left, and it is everything.', 'Go round it.'], end: 'The largest was the smallest.',
+    acts: [{ waves: [], speed: 2.4 }, { waves: [], speed: 2.5 }, { waves: [], speed: 3 }, { waves: [], speed: 3.8 }, { waves: [], speed: 4.4 }, END],
+  },
+];
+/** Not in the list: only by address (?level=8), opened by nothing and opening nothing. */
+export const TRIALS: Level[] = [
+  {
     name: 'The Dark', line: 'This time you are all of them.', twist: 'dark', first: ['This time you are all of them.', 'Touch the light.'], last: ['Nobody hunts any more.', 'Let it go round you.'], end: 'It was you, both times.',
     acts: [
       { waves: ['kkkkkkkk'], speed: 4.2, light: { lives: 1, style: 'slow', speed: 0.6, wary: 0.3 } },
@@ -83,10 +94,11 @@ export const LEVELS: Level[] = [
       { waves: ['kkkkkkkkk'], speed: 4.0, light: { lives: 1, style: 'plain', speed: 0.5, wary: 0 } },
     ],
   },
-  {
-    name: 'Larger', line: 'Whom you take makes you larger.', twist: 'scale', first: ['You are a grain of dust.', 'Whom you take makes you larger.'], last: ['Only one is left, and it is everything.', 'Go round it.'], end: 'The largest was the smallest.',
-    acts: [{ waves: [], speed: 2.4 }, { waves: [], speed: 2.6 }, { waves: [], speed: 2.9 }, { waves: [], speed: 3.3 }, { waves: [], speed: 3.8 }, END],
-  },
 ];
+/** the levels, then the trials */
+export const levelAt = (n: number): Level => (n < LEVELS.length ? LEVELS[n]! : TRIALS[n - LEVELS.length]!);
+/** whose music it has, as an index into the scores of audio/: they are in the order of the first eight levels, The Dark still at 6. The Mirror has none of its own and sounds like First Light. */
+export const scoreOf = (n: number): number => { const t = levelAt(n).twist; return t === 'mirror' ? 0 : t === 'dark' ? 6 : n; };
+export const TRIED = LEVELS.length + TRIALS.length - 1;
 /** 'Larger': what you are in each act, and how large, as a power of ten in metres at its start; the last is where it ends */
 export const SCALES = [{ name: 'a grain of dust', ten: -5 }, { name: 'a stone', ten: -1 }, { name: 'a moon', ten: 6 }, { name: 'a star', ten: 9 }, { name: 'a galaxy', ten: 20 }, { name: 'everything', ten: 26 }];

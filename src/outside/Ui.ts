@@ -4,7 +4,7 @@ import '@fontsource/cormorant-garamond/400-italic.css';
 import '../ui/style.css';
 import './outside.css';
 import { GIFTS, LAST } from './game.ts';
-import { LEVELS, SCALES } from './levels.ts';
+import { LEVELS, SCALES, levelAt } from './levels.ts';
 import type { GameEvent, Gift, Vec, View } from './types.ts';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -51,7 +51,7 @@ export class Ui {
   /** the card after a run */
   private told(won = this.view?.phase === 'end', count = false) {
     const v = this.view!; if (count) {
-      let best = 0; try { const key = TOP + (this.level ? `:${this.level}` : ''); best = Number(localStorage.getItem(key)) || 0; localStorage.setItem(key, String(Math.max(best, v.top))); } catch { /* private window */ }
+      let best = 0; try { const id = levelAt(this.level).key ?? this.level, key = TOP + (id ? `:${id}` : ''); best = Number(localStorage.getItem(key)) || 0; localStorage.setItem(key, String(Math.max(best, v.top))); } catch { /* private window */ }
       this.go.textContent = `${touch ? 'tap' : 'click'} ${won && this.level + 1 < LEVELS.length ? `to go on to ${LEVELS[this.level + 1]!.name}` : 'to begin again'}`; this.head.textContent = won ? 'Everyone.' : v.will ? 'It went round all of you.' : 'You forgot that they are you.'; this.sum.textContent = v.will ? this.out ? `You put the light out ${['', 'once', 'twice'][this.out] ?? `${this.out} times`}` : won ? 'You were the light, and all of the dark' : 'The light still shines' : v.twist === 'scale' ? `You became ${SCALES[Math.min(SCALES.length - 1, won ? 5 : v.act)]!.name}` : `You became ${v.top}${this.most > 2 ? `  ·  ${this.most} in one loop` : ''}${!best ? '' : v.top > best ? '  ·  the most yet' : `  ·  most yet ${best}`}`;
       [...this.skies.children].forEach((c, i) => { c.className = won || i < v.act ? 'on' : i === v.act ? 'here' : ''; });
     }
@@ -59,7 +59,7 @@ export class Ui {
   }
   /** which levels may be played, and which one it is */
   levels(open: number, level: number) {
-    this.open = open; this.level = level; this.about.textContent = LEVELS[level]!.line; for (const r of this.rows) { r.forEach((b, i) => { b.disabled = i > open; b.classList.toggle('here', i === level); b.title = i > open ? `Win ${LEVELS[i - 1]!.name} first` : LEVELS[i]!.line; }); r[0]!.parentElement!.hidden = open < 1; }
+    this.open = open; this.level = level; this.about.textContent = levelAt(level).line; this.skies.style.display = levelAt(level).acts.length > 1 ? '' : 'none'; for (const r of this.rows) { r.forEach((b, i) => { b.disabled = i > open; b.classList.toggle('here', i === level); b.title = i > open ? `Win ${LEVELS[i - 1]!.name} first` : LEVELS[i]!.line; }); r[0]!.parentElement!.hidden = open < 1; }
   }
   /** the pause that comes now is because the mouse was clicked outside */
   away() { this.gone = true; }

@@ -11,6 +11,7 @@
  * Every level has its own chords, home and layers: audio/places.ts, and from the fifth on another music altogether: audio/worlds.ts. The first one is the sound described here.
  * Whatever is heard often gets tired: each repeat is a little softer until it has had its rest.
  */
+import { scoreOf } from './levels';
 import { FIELD } from './types';
 import type { AudioLike, GameEvent, Gift, Hollow, Phase, Vec, View } from './types';
 import { climb, hz } from '../audio/harmony';
@@ -326,7 +327,7 @@ export class Score implements AudioLike {
         break;
       }
       case 'fall': this.suck(panOf(e.pos)); break;
-      case 'level': if (this.phase === 'title' && this.running && !this.tooSoon('level', 0.15)) this.note('harp', (HOME[e.index] ?? 38) + 24, now, 0.26, { pan: -0.3 + (e.index < 4 ? 0.2 : 0.1) * e.index }); break;
+      case 'level': if (this.phase === 'title' && this.running && !this.tooSoon('level', 0.15)) this.note('harp', HOME[scoreOf(e.index)] + 24, now, 0.26, { pan: -0.3 + (e.index < 4 ? 0.2 : 0.1) * e.index }); break;
       case 'open': { // a door, somewhere: after the last note if this was the end
         if (this.tooSoon('open', 1)) break;
         const c = { name: '', pad: [], ...this.homeChord() }, t = now + (this.phase === 'end' || this.phase === 'over' || this.one > 0 ? 5 : 0.2);
@@ -902,7 +903,7 @@ export class Score implements AudioLike {
   // ------------------------------------------------------------------ frame
 
   private frame(v: View, dt: number): void {
-    const was = this.phase, M = v.act, L = clamp(v.level || 0, 0, TUNES.length - 1), dark = isDark(L), still = isStill(L);
+    const was = this.phase, M = v.act, L = scoreOf(v.level || 0), dark = isDark(L), still = isStill(L);
     this.seen = v; this.phase = v.phase; this.real = clamp(v.slow, 0.05); this.slow = still ? clamp(v.slow / Math.max(v.flow || 1, 0.02), 0.05) : this.real; this.one = clamp(v.one); this.chain = dark ? 0 : v.chain; // the light's chain is not yours
     this.you = dark ? 1 + v.bodies.length : v.you || 1; this.choosing = v.choosing && v.phase === 'play';
     this.rich += (clamp(Math.log2(Math.max(1, this.you)) / 6.5) - this.rich) * (1 - Math.exp(-dt / 0.6));
