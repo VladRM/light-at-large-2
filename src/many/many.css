@@ -1,0 +1,8 @@
+.goal { left: 0; right: 0; top: 3.2vh; display: flex; justify-content: center; gap: 12px; opacity: 0; transition: opacity .8s; }
+.goal i { width: 9px; height: 9px; border-radius: 50%; background: #05060c; box-shadow: 0 0 0 1px rgb(190 215 255 / .75), 0 0 9px rgb(150 190 255 / .4); transition: background .5s, box-shadow .5s; }
+.goal i.gone { background: rgb(255 226 170); box-shadow: 0 0 12px rgb(255 205 120 / .9); } .goal i[hidden] { display: none; }
+.goal.on { opacity: .9; }
+.pop { opacity: 0; transform: translate(-50%, -50%); letter-spacing: .04em; font-weight: 300; text-shadow: 0 0 18px rgb(255 205 120 / .9), 0 0 4px rgb(4 5 14); white-space: pre; }
+.pop.go { animation: pop 1.25s cubic-bezier(.15,.8,.3,1) forwards; }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 14% { opacity: 1; transform: translate(-50%, -90%) scale(1.08); } 55% { opacity: .95; } 100% { opacity: 0; transform: translate(-50%, -170%) scale(1); } }
+.tally.sum { top: 7vh; font-size: clamp(16px, 2.3vh, 24px); } .tally.sum.on { opacity: .85; }

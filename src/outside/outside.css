@@ -1,0 +1,42 @@
+.you { left: 0; right: 0; top: 2.6vh; text-align: center; opacity: 0; transition: opacity .8s; line-height: 1; } .you.on { opacity: .92; }
+.you span { display: block; font-style: italic; font-size: clamp(13px, 1.7vh, 18px); opacity: .62; margin-bottom: .25em; }
+.you b { display: inline-block; font-weight: 300; font-size: clamp(28px, 4.6vh, 50px); letter-spacing: .02em; text-shadow: 0 0 22px rgb(255 205 130 / .55), 0 0 5px rgb(4 5 14); font-variant-numeric: lining-nums; }
+.you.full b { color: rgb(255 226 160); text-shadow: 0 0 26px rgb(255 200 110 / .95), 0 0 6px rgb(4 5 14); }
+.you b.up { animation: up .38s cubic-bezier(.2,.9,.3,1); } .you b.less { animation: less .5s ease; }
+@keyframes up { 0% { transform: scale(1.32); } 100% { transform: scale(1); } } @keyframes less { 0% { color: rgb(255 120 90); transform: scale(.82); } 100% { transform: scale(1); } }
+.pop { opacity: 0; transform: translate(-50%, -50%); font-weight: 300; font-variant-numeric: lining-nums; text-shadow: 0 0 18px rgb(255 205 120 / .9), 0 0 4px rgb(4 5 14); white-space: pre; }
+.pop.go { animation: pop .95s cubic-bezier(.15,.8,.3,1) forwards; }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 14% { opacity: 1; transform: translate(-50%, -95%) scale(1.08); } 55% { opacity: .9; } 100% { opacity: 0; transform: translate(-50%, -180%) scale(1); } }
+.gift { left: 0; top: 0; text-align: center; opacity: 0; transition: opacity .5s; white-space: nowrap; } .gift.on { opacity: 1; }
+.gift b { display: block; font-weight: 400; font-size: clamp(22px, 3.2vh, 34px); letter-spacing: .06em; text-shadow: 0 0 20px rgb(255 210 140 / .7), 0 0 5px rgb(4 5 14); } .gift span { font-style: italic; font-size: clamp(15px, 2.1vh, 21px); opacity: .8; text-shadow: 0 0 6px rgb(4 5 14); }
+.tally.sum { top: 7vh; font-size: clamp(16px, 2.3vh, 24px); font-variant-numeric: lining-nums; } .tally.sum.on { opacity: .85; }
+.gift { width: 23vw; white-space: normal; text-wrap: balance; }
+.you .lives { display: flex; justify-content: center; gap: .55em; margin-top: .5em; font-size: clamp(12px, 1.7vh, 18px); } .lives u { width: .55em; height: .55em; border-radius: 50%; border: 1px solid rgb(255 235 205 / .45); text-decoration: none; transition: background .4s, box-shadow .4s; } .lives u.on { background: rgb(255 240 214); border-color: transparent; box-shadow: 0 0 .7em rgb(255 205 130 / .9); }
+.lives.one u.on { animation: one 1.5s ease-in-out infinite; } @keyframes one { 50% { opacity: .35; } }
+.pop.hot { color: rgb(255 222 160); } .pop.soft { font-style: italic; } .pop.soft.go { animation-duration: 1.7s; }
+.gasp .line { top: 17vh; bottom: auto; font-size: clamp(26px, 4.6vh, 50px); }
+.card { left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; pointer-events: none; } .card.won { top: 82%; }
+.card h2 { font-weight: 300; font-size: clamp(26px, 4.8vh, 52px); letter-spacing: .02em; margin: 0 0 .5em; } .card p { margin: .5em 0; font-size: clamp(16px, 2.5vh, 26px); opacity: .86; font-variant-numeric: lining-nums; }
+.card .skies { display: flex; justify-content: center; gap: 1em; margin: 1.5em 0; } .skies i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgb(255 235 205 / .4); } .skies i.on { background: rgb(255 226 170); border-color: transparent; box-shadow: 0 0 14px rgb(255 200 120 / .8); } .skies i.here { border-color: rgb(255 226 170); box-shadow: inset 0 0 6px rgb(255 200 120 / .9); }
+.card .fresh { font-style: italic; min-height: 1.4em; } .card .fresh b { font-weight: 400; font-style: normal; color: rgb(255 226 170); } .card small { display: block; margin-top: 1.8em; font-size: clamp(13px, 1.9vh, 19px); opacity: .7; }
+button[hidden] { display: none; }
+.title .foot { position: absolute; left: 0; right: 0; bottom: max(26px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: .7em; } .title .foot small { position: static; }
+button.wide { font-size: clamp(18px, 2.6vh, 26px); padding: .5em 1.5em; opacity: .95; box-shadow: inset 0 0 0 1px rgb(255 226 170 / .5), 0 0 26px rgb(255 200 120 / .16); transition: box-shadow .3s, opacity .3s, text-shadow .3s; } button.wide:hover, button.wide:focus-visible { box-shadow: inset 0 0 0 1px rgb(255 226 170 / .95), 0 0 34px rgb(255 200 120 / .38); }
+.title:not(.on) button { pointer-events: none; }
+.pause { cursor: pointer; } .pause .note { margin: 0 0 1em; font-style: italic; font-size: .92em; opacity: .85; }
+.levels { display: flex; flex-wrap: wrap; justify-content: center; gap: .2em 1.6em; } .levels[hidden] { display: none; }
+.levels button { font-size: clamp(17px, 2.5vh, 25px); opacity: .7; padding: .35em .5em; } .levels button.here { opacity: 1; color: rgb(255 226 170); text-shadow: 0 0 16px rgb(255 205 120 / .8); } .levels button:disabled { opacity: .3; cursor: default; }
+.title .levels { margin-bottom: 1.1em; } .title:has(.levels:not([hidden])) .low { transform: translateY(-3.4vh); } .pause .levels { margin: .7em 0 .2em; }
+/* one sentence at a time: the old one is gone before the new one shows */
+.line.fade { transition: opacity .35s ease, filter .4s ease, visibility 0s .4s; } .line.fade.on { transition: opacity .9s ease .32s, filter 1s ease .32s; }
+.you.its .lives::before { content: 'the light has'; font-style: italic; font-size: clamp(12px, 1.5vh, 16px); opacity: .62; margin-right: .5em; line-height: .6; } .you.its .lives u.on { background: rgb(225 240 255); box-shadow: 0 0 10px rgb(170 210 255 / .9); }
+.you.size b { font-size: clamp(22px, 3.5vh, 38px); }
+.pop.lost { color: rgb(255 140 110); text-shadow: 0 0 16px rgb(255 90 60 / .7), 0 0 4px rgb(4 5 14); }
+.levels { max-width: min(94vw, 1500px); }
+.you b sup { font-size: .58em; line-height: 0; vertical-align: .62em; margin-left: .08em; letter-spacing: 0; }
+/* dark: under the count, one row: which of the five lights this is, and what that one has left */
+.you.its b { display: block; width: fit-content; margin: 0 auto; }
+.you .round { display: none; } .you.its .round.on { display: inline-flex; vertical-align: middle; align-items: center; gap: .5em; margin: .6em 2em 0 0; font-style: normal; font-size: clamp(13px, 2vh, 21px); }
+.you .round span { display: inline; margin: 0 .3em 0 0; font-size: clamp(14px, 1.9vh, 20px); opacity: .85; }
+.round u { width: .5em; height: .5em; transform: rotate(45deg); border: 1px solid rgb(255 235 205 / .6); text-decoration: none; } .round u.done { background: rgb(255 235 205 / .55); border-color: transparent; } .round u.here { background: rgb(255 226 170); border-color: transparent; box-shadow: 0 0 .8em rgb(255 200 120 / .95); }
+.you.its .lives { display: inline-flex; vertical-align: middle; align-items: center; margin-top: .6em; font-size: clamp(13px, 2vh, 21px); } .you.its .lives::before { font-size: clamp(14px, 1.9vh, 20px); opacity: .85; line-height: 1; }
