@@ -11,7 +11,7 @@
  * Every level has its own chords, home and layers: audio/places.ts, and from the fifth on another music altogether: audio/worlds.ts. The first one is the sound described here.
  * Whatever is heard often gets tired: each repeat is a little softer until it has had its rest.
  */
-import { scoreOf } from './levels';
+import { musicOf, scoreOf } from './levels';
 import { FIELD } from './types';
 import type { AudioLike, GameEvent, Gift, Hollow, Phase, Vec, View } from './types';
 import { climb, hz } from '../audio/harmony';
@@ -285,6 +285,14 @@ export class Score implements AudioLike {
         if (this.tooSoon('pair', 0.25)) break;
         const m = climb(this.here(), 57, 1);
         this.note('marimba', m, now, 0.42, { pan: panOf(e.a), cut: 0.07 }); this.note('marimba', m + 1, now + 0.085, 0.42, { pan: panOf(e.b), cut: 0.07 });
+        break;
+      }
+      case 'calm': { // stillness: a breath let go, two notes down; it is whole again: a small light
+        if (this.tooSoon('calm' + e.now, 0.6)) break;
+        const c = this.here(), t = now + 0.02;
+        if (e.now === 'out') { this.air('breath', 0.05, 0); this.note('celesta', climb(c, 72, 2), t, 0.2, { pan: -0.2 }); this.note('you', climb(c, 60, 1), t + 0.16, 0.22, { pan: 0.2 }); this.note('choir', climb(c, 55, 0), t + 0.2, 0.2, { rise: 0.3, cut: 0.9 }); }
+        else if (e.now === 'low') this.note('celesta', climb(c, 79, 1), t, 0.1);
+        else if (e.now === 'full') [0, 2].forEach((s, i) => this.note('celesta', climb(c, 81, s), t + 0.12 + 0.07 * i, 0.12, { pan: i ? 0.3 : -0.3 }));
         break;
       }
       case 'full': { // it runs up and stays there, trembling
@@ -903,7 +911,7 @@ export class Score implements AudioLike {
   // ------------------------------------------------------------------ frame
 
   private frame(v: View, dt: number): void {
-    const was = this.phase, M = v.act, L = scoreOf(v.level || 0), dark = isDark(L), still = isStill(L);
+    const was = this.phase, M = musicOf(v.level || 0, v.act), L = scoreOf(v.level || 0), dark = isDark(L), still = isStill(L);
     this.seen = v; this.phase = v.phase; this.real = clamp(v.slow, 0.05); this.slow = still ? clamp(v.slow / Math.max(v.flow || 1, 0.02), 0.05) : this.real; this.one = clamp(v.one); this.chain = dark ? 0 : v.chain; // the light's chain is not yours
     this.you = dark ? 1 + v.bodies.length : v.you || 1; this.choosing = v.choosing && v.phase === 'play';
     this.rich += (clamp(Math.log2(Math.max(1, this.you)) / 6.5) - this.rich) * (1 - Math.exp(-dt / 0.6));

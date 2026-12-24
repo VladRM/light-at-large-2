@@ -40,3 +40,5 @@ button.wide { font-size: clamp(18px, 2.6vh, 26px); padding: .5em 1.5em; opacity:
 .you .round span { display: inline; margin: 0 .3em 0 0; font-size: clamp(14px, 1.9vh, 20px); opacity: .85; }
 .round u { width: .5em; height: .5em; transform: rotate(45deg); border: 1px solid rgb(255 235 205 / .6); text-decoration: none; } .round u.done { background: rgb(255 235 205 / .55); border-color: transparent; } .round u.here { background: rgb(255 226 170); border-color: transparent; box-shadow: 0 0 .8em rgb(255 200 120 / .95); }
 .you.its .lives { display: inline-flex; vertical-align: middle; align-items: center; margin-top: .6em; font-size: clamp(13px, 2vh, 21px); } .you.its .lives::before { font-size: clamp(14px, 1.9vh, 20px); opacity: .85; line-height: 1; }
+/* mirror: the same small row says which of the three rounds it is */
+.you.both .round.on { display: flex; justify-content: center; align-items: center; gap: .5em; margin-top: .5em; font-style: normal; font-size: clamp(12px, 1.7vh, 18px); }

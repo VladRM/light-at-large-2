@@ -67,6 +67,7 @@ export interface View {
   /** how much more of the sky is seen: 1, or 1.3 in 'edge' (everything looks 1.3 times smaller). Also counts for toField and toScreen. */ zoom: number;
   /** edge: the sky repeats every tile.x, tile.y units. EVERYTHING (bodies, line, beads, loops, pieces, bursts) is also at pos + (i * tile.x, j * tile.y) for all whole i, j. Bodies are given at their place nearest to the head and may jump by a whole tile from one frame to the next. */ tile: Vec | null;
   /** still: how fast time runs because of your flight, 0..1 (contained in `slow`); 1 elsewhere. `back` 0..1: time is running backwards */ flow: number; back: number;
+  /** still: how much stillness you have left, 0..1. Slowing the world spends it, taking somebody gives it back. `spent`: it ran out, and until enough has come back time runs on without you */ calm: number; spent: boolean;
   /** dark: YOU are all `bodies`; `head`, `line`, `beads`, `lives` are the light's, which hunts you as you once hunted. `will.pos` is where you pull them (the pointer), `ready` 0..1 until a click may scatter them again, `burst` 1..0 right after one. */ will: { pos: Vec; ready: number; burst: number } | null;
   /** dark: seconds left of the pause between rounds, while the light stands still; 0 in play */ halt: number;
   /** scale: how large you are, continuous 0..6; the whole part is the act: 0 dust, 1 stone, 2 moon, 3 star, 4 galaxy, 5 everything */ scale: number;
@@ -103,6 +104,7 @@ export type GameEvent =
   | { type: 'fall'; pos: Vec }                                      // you touched the well; a 'hurt' follows
   | { type: 'round'; pos: Vec; way: Vec; line: Vec[] }              // edge: you met yourself: `line` runs once round the world, from pos back to pos - way. Everybody close to it falls: 'close'/'catch'/'gather' follow
   | { type: 'rewind'; on: boolean }                                 // still: time turns round / runs forward again
+  | { type: 'calm'; now: 'low' | 'out' | 'back' | 'full' }            // still: stillness is nearly spent | is spent, time runs on | stopping works again | a loop has filled it
   | { type: 'scatter'; pos: Vec }                                   // dark: your click, all of you leap apart
   | { type: 'passed'; pos: Vec; hue: number; left: number }         // dark: the light went out, and the one of you who touched it lights up: it is the next light. (Every touch before is a 'hurt': here that is what you WANT.)
   | { type: 'dust'; pos: Vec; hue: number }                         // scale: one too small to matter became you in passing

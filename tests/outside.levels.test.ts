@@ -59,7 +59,7 @@ function win(level: number, seed = 1, known?: number) {
   // the wild levels each end their own way
   if (level === 4) { wait(g, 1); fly(g, [{ x: 0, y: -4 }], 9); clearLine(g); fly(g, [{ x: 0, y: 6 }], 9); }
   else if (level === 5) wait(g, 8);
-  else if (level === 6) { const x = g as unknown as { waveIn: number }; x.waveIn = LEVELS[6]!.acts[0]!.waves.length - 1; v.bodies = []; } // its last group, all taken
+  else if (level === 6) { const x = g as unknown as { waveIn: number }; v.act = LEVELS[6]!.acts.length - 1; x.waveIn = LEVELS[6]!.acts[v.act]!.waves.length - 1; v.bodies = []; } // the last group of its last round, all taken
   else if (level === DARK) { g.setTarget(0, 0); until(g, () => v.one > 0, 60); }
   if ((level >= 4 && level <= 6) || level === DARK) { expect(until(g, () => v.phase === 'end', 12), `level ${level} not won: one ${v.one}`).toBe(true); return r; }
   let c: Vec = { x: 0, y: 0 }, radius = level === 2 ? 2.5 : level === 7 ? 3.2 : 1.5;
@@ -132,8 +132,13 @@ describe('levels', () => {
       wait(g, 5.5); g.act();
       expect([v.phase, v.level, v.act, v.one]).toEqual(['play', n + 1, 0, 0]);
     }
-    const { g } = win(top); wait(g, 5.5); g.act();
-    expect([g.view.phase, g.view.level]).toEqual(['play', top]);
+  });
+  test('after the last level a click goes to the title, and starts nothing by itself', () => {
+    const top = LEVELS.length - 1, { g, events } = win(top), v = g.view; wait(g, 4); g.act(); expect(v.phase).toBe('end'); wait(g, 1.5); events.length = 0; g.known.open = top; g.act();
+    expect([v.phase, v.level, v.twist, v.act, v.one, v.scale, v.you, v.gifts.length, v.stars.length]).toEqual(['title', 0, 'none', 0, 0, 0, 1, 0, 0]); expect(of(events, 'phase').map((e) => e.phase)).toEqual(['title']); expect(of(events, 'level').map((e) => e.index)).toEqual([0]);
+    g.act(); wait(g, 0.3); g.act(); expect(v.phase).toBe('title'); wait(g, 0.5); // the same click, or a double one
+    for (const n of [0, 3, top]) { g.play(n); expect([v.phase, v.level]).toEqual(['title', n]); } g.act(); expect([v.phase, v.level, v.act, v.lives]).toEqual(['play', top, 0, 3]); wait(g, 2, safe(g)); expect(v.bodies.length).toBeGreaterThan(0);
+    lose(g); wait(g, 1); g.act(); expect([v.phase, v.level]).toEqual(['play', top]); // a lost one still begins again at once
   });
   test('after a lost run the same level begins again', () => {
     for (const n of [0, 1, 2, 3]) {

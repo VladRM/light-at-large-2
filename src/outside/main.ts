@@ -22,16 +22,16 @@ async function main() {
   try { muted = localStorage.getItem('light-at-large-round:muted') === '1'; } catch { /* private window */ }
   const wake = () => { if (started) return; started = true; audio.start().catch((e) => { started = false; console.warn('sound could not start:', e); }); };
   const mute = () => { muted = !muted; audio.setMuted(muted); ui.muted(muted); try { localStorage.setItem('light-at-large-round:muted', muted ? '1' : '0'); } catch { /* private window */ } };
-  const screen = new Screen(canvas, { playing: () => !game.paused && !bot, changed: (on) => ui.full(screen.can, on), left: () => { if (!bot && game.view.phase !== 'title') game.pause(true); } });
-  const ui = new Ui(document.getElementById('ui')!, { resume: () => { game.pause(false); screen.hold(); }, begin: () => { wake(); void screen.enter(); game.act(); }, full: () => screen.toggle(), play: (i) => { game.play(i); if (game.view.phase !== 'title') screen.hold(); }, again: () => { game.pause(false); game.retry(); screen.hold(); }, mute, pause: () => game.pause() }, (p) => renderer.toScreen(p));
+  const screen = new Screen(canvas, { playing: () => !game.paused && !bot && game.view.phase !== 'title', changed: (on) => ui.full(screen.can, on), left: () => { if (!bot && game.view.phase !== 'title') game.pause(true); } });
+  const ui = new Ui(document.getElementById('ui')!, { resume: () => { game.pause(false); screen.hold(); }, begin: () => { if (!game.settled) return; wake(); void screen.enter(); game.act(); screen.hold(); }, full: () => screen.toggle(), play: (i) => { game.play(i); if (game.view.phase !== 'title') screen.hold(); }, again: () => { game.pause(false); game.retry(); screen.hold(); }, mute, pause: () => game.pause() }, (p) => renderer.toScreen(p));
   const input = new Input({
     toField: (x, y) => renderer.toField(x, y), pos: () => (game.view.will ?? game.view.head).pos, vel: () => (game.view.will ? { x: 0, y: 0 } : game.view.head.vel),
-    field: () => game.field, setTarget: (x, y) => game.setTarget(x, y), act: () => { if (game.view.phase === 'title' && screen.liked) void screen.enter(); screen.hold(); game.act(); }, let: () => {}, wake,
+    field: () => game.field, setTarget: (x, y) => game.setTarget(x, y), act: () => { if (game.view.phase === 'title' && game.settled && screen.liked) void screen.enter(); game.act(); screen.hold(); }, let: () => {}, wake,
     key: (k) => { if (k === 'pause') game.pause(); else if (k === 'mute') mute(); else game.retry(); },
   }, canvas);
   audio.setMuted(muted); ui.muted(muted); ui.full(screen.can, screen.on);
   addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) screen.toggle(); });
-  game.on((e) => { renderer.onEvent(e); audio.onEvent(e); ui.onEvent(e); if (e.type === 'pause' && e.on) screen.free(); if (e.type === 'act' || e.type === 'phase' || e.type === 'open' || e.type === 'level') { keep(); ui.levels(game.known.open, game.level); } });
+  game.on((e) => { renderer.onEvent(e); audio.onEvent(e); ui.onEvent(e); if ((e.type === 'pause' && e.on) || (e.type === 'phase' && e.phase === 'title')) screen.free(); if (e.type === 'act' || e.type === 'phase' || e.type === 'open' || e.type === 'level') { keep(); ui.levels(game.known.open, game.level); } });
   if (query.has('all')) game.known.open = LEVELS.length - 1; const ask = query.get('level'); game.level = Math.min(ask === null ? Number(localStorage.getItem(AT)) || 0 : Math.max(0, Number(ask) || 0), ask === null ? game.known.open : TRIED); if (query.has('first')) game.level = 0; ui.levels(game.known.open, game.level);
   game.again(); // the first sky, now that it is known what you know
   const size = () => renderer.resize(innerWidth, innerHeight); size(); addEventListener('resize', size);

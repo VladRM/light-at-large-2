@@ -4,6 +4,7 @@ import { FIELD, SIZE, YOU, type Bead, type Body, type GameEvent, type Hollow, ty
 import { Blaze, Shards } from './render/Blaze';
 import { Bodies, You } from './render/Bodies';
 import { B, Bursts, HOLD } from './render/Burst';
+import { Calm } from './render/Calm';
 import { COSMOS_STEP } from './render/Cosmos';
 import { Echo, Round } from './render/Endless';
 import { Filament, Strand } from './render/Filament';
@@ -30,7 +31,7 @@ const RED: RGB = [1, 0.42, 0.12], COLD: RGB = [0.6, 0.76, 1], ROSE: RGB = [1, 0.
 
 /** the colour of the world, act by act, for every level; the last is the trial */
 const ACTS = [[0.56, 0.47, 0.62, 0.74, 0.93, 0.09], [0.60, 0.56, 0.66, 0.74, 0.62, 0.09], [0.70, 0.64, 0.76, 0.68, 0.80, 0.09], [0.50, 0.55, 0.47, 0.60, 0.52, 0.09],
-  [0.78, 0.52, 0.86, 0.66, 0.92, 0.09], [0.55, 0.50, 0.60, 0.46, 0.66, 0.09], [0.62], [0.09, 0.08, 0.60, 0.66, 0.75, 0.72], [0.03, 0.05, 0.01, 0.07, 0.98, 0.09]], TITLE = [0.56, 0.62, 0.70, 0.50, 0.78, 0.55, 0.62, 0.09, 0.03];
+  [0.78, 0.52, 0.86, 0.66, 0.92, 0.09], [0.55, 0.50, 0.60, 0.46, 0.66, 0.09], [0.62, 0.72, 0.86], [0.09, 0.08, 0.60, 0.66, 0.75, 0.72], [0.03, 0.05, 0.01, 0.07, 0.98, 0.09]], TITLE = [0.56, 0.62, 0.70, 0.50, 0.78, 0.55, 0.62, 0.09, 0.03];
 export interface RendererOptions { dpr?: number; adaptive?: boolean }
 /** what the eye remembers of a body */
 interface Mem { row: number; fall: number; held: number; near: number; lean: number; dx: number; dy: number; sp: number; seed: number; show: number; seen: boolean; seenK: number; old: number; form: number; daze: number; b: Body; px: number; py: number; vx: number; vy: number }
@@ -68,7 +69,7 @@ export class Renderer implements RendererLike {
   /** how much of the sky is seen; a world without an edge */
   private zoom = -1; private zoomed = 1; private D0 = 20; private span0 = 5.6; private aspect = 1.78; private tileK = 0; private threaded = false; private bare = -1; private ringed = new Strand(); private round: Round; private echo: Echo;
   /** time which stands still, or runs backwards */
-  private still = false; private flow = 1; private alive = 1; private stillK = 0; private back = 0; private tf = 1; private warp = 1;
+  private still = false; private flow = 1; private alive = 1; private stillK = 0; private back = 0; private tf = 1; private warp = 1; private calm: Calm;
   /** you are the dark ones */
   private darkK = 0; private isDark = false; private passT = 9; private passAt: Vec = { x: 0, y: 0 }; private bladePhase = 0;
   /** larger: how large you are as the sky shows it, what everything shrinks to */
@@ -87,10 +88,10 @@ export class Renderer implements RendererLike {
     const f = this.frame; this.sky = new Sky(f, this.type); this.post = new Post(this.type); const s = this.sky.u; s.uLens.value.set(0, 0, 1e-6, 0); s.uSeed.value = 5.31; s.uNeb.value = 0.85; s.uStars.value = 0.62; s.uTrails.value = 0; this.sky.arcs.visible = false;
     this.heaven = new Heaven(f, 3); this.rivals = [0, 1].map(() => { const st = new Strand(); return { id: -1, strand: st, shade: new Shade(f, st, 9.8), mask: new Mask(f, 12.6), k: 0, seen: false, rings: 0, crack: 9, tell: 0, phase: 0, quiet: 0, c: [0.5, 0.6, 1] as RGB, x: 0, y: 0, dx: 1, dy: 0, held: 0, beads: 0, fly: -1 }; }); this.scrapShade = new Shade(f, this.scrap, 9.8); this.night = new Night(f, this.strand, this.type); this.well = new Well(f, 6.7); this.round = new Round(f, s, this.ringed, 11.5, this.type); this.echo = new Echo(f, this.strand, this.type); s.uEcho.value = this.echo.target.texture;
     this.loops = new Loops(f, this.strand, this.rivals.map((q) => q.strand), this.type, { area: 5, well: 7, line: 13 }); this.trails = new Trails(f, 6); this.lines = new Lines(f, 9); this.bodies = new Bodies(f, 9.5); this.kin = new Kin(f, this.bodies.u, 9.2); this.hint = new Hint(f, 9.6);
-    this.rag = new Filament(f, this.torn, 10); this.twin = new Filament(f, this.strand, 10, { mirror: true, width: 0.62, gain: 0.8, tint: ROSE, own: 0 }); this.line = new Filament(f, this.strand, 11); this.whips = new Lines(f, 12, 12); this.glints = new Glints(f, 12.5); this.fire = new Blaze(f, 12.7); this.shards = new Shards(f, this.shot, 12.2); this.you = new You(f, 12.8); this.bursts = new Bursts(f, 14); this.cord = new Cord(f, this.strand, this.line.u, 10.8); this.grains = new Grains(f, 12.4); this.self = new Self(f, 12.9); this.leap = new Leap(f, 13);
+    this.rag = new Filament(f, this.torn, 10); this.twin = new Filament(f, this.strand, 10, { mirror: true, width: 0.62, gain: 0.8, tint: ROSE, own: 0 }); this.line = new Filament(f, this.strand, 11); this.whips = new Lines(f, 12, 12); this.glints = new Glints(f, 12.5); this.fire = new Blaze(f, 12.7); this.shards = new Shards(f, this.shot, 12.2); this.you = new You(f, 12.8); this.bursts = new Bursts(f, 14); this.cord = new Cord(f, this.strand, this.line.u, 10.8); this.grains = new Grains(f, 12.4); this.self = new Self(f, 12.9); this.leap = new Leap(f, 13); this.calm = new Calm(f, 12.65);
     this.shards2 = new Shards(f, this.shot2, 12.2); this.shards2.mesh.visible = false; this.rag2 = new Filament(f, this.torn, 10, { mirror: true }); this.rag2.group.visible = false; this.fire2 = new Blaze(f, 12.7); this.fire2.mesh.visible = false; this.scene.add(this.shards2.mesh, this.rag2.group, this.fire2.mesh);
     if (full) { this.motes = new Motes(f, 4, THREE.FloatType); this.scene.add(this.motes.mesh); this.motes.u.uSuck.value = s.uSuck.value; this.motes.u.uLight.value = this.night.target.texture; } s.uLight.value = this.night.target.texture;
-    const L = this.loops; this.scene.matrixWorldAutoUpdate = false; this.scene.add(this.sky.group, this.heaven.group, L.area, L.theirs, this.well.mesh, ...this.rivals.flatMap((q) => [q.shade.mesh, q.mask.mesh]), this.scrapShade.mesh, L.well, L.ever, L.outline, this.trails.mesh, this.lines.mesh, this.kin.mesh, this.bodies.mesh, this.hint.mesh, this.rag.group, this.twin.group, this.line.group, this.round.mesh, this.whips.mesh, this.shards.mesh, this.glints.mesh, this.fire.mesh, this.you.mesh, this.bursts.group, this.cord.mesh, this.grains.mesh, this.self.mesh, this.leap.mesh);
+    const L = this.loops; this.scene.matrixWorldAutoUpdate = false; this.scene.add(this.sky.group, this.heaven.group, L.area, L.theirs, this.well.mesh, ...this.rivals.flatMap((q) => [q.shade.mesh, q.mask.mesh]), this.scrapShade.mesh, L.well, L.ever, L.outline, this.trails.mesh, this.lines.mesh, this.kin.mesh, this.bodies.mesh, this.hint.mesh, this.rag.group, this.twin.group, this.line.group, this.round.mesh, this.whips.mesh, this.shards.mesh, this.glints.mesh, this.fire.mesh, this.you.mesh, this.bursts.group, this.cord.mesh, this.grains.mesh, this.self.mesh, this.leap.mesh, this.calm.mesh);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.ready = false; this.motes?.reset(); });
     this.resize(canvas.clientWidth || 1280, canvas.clientHeight || 720);
   }
@@ -125,6 +126,7 @@ export class Renderer implements RendererLike {
   private push(x: number, y: number, k: number): void { const l = Math.hypot(x, y) || 1; this.svx += (x / l) * k; this.svy += (y / l) * k; }
   onEvent(e: GameEvent): void {
     switch (e.type) {
+      case 'calm': this.calm.onEvent(e); if (e.now === 'full') this.bursts.embers(this.me.x, this.me.y, [0.62, 0.84, 1.15], 16, 1.5, 0.6); break;
       case 'snap': this.whipT = 0; this.whipA = { ...e.from }; this.whipB = { ...e.to }; this.motes?.leap(e.from.x, e.from.y, e.to.x, e.to.y); break;
       case 'close': { const h = e.hollow, n = h.total; if (this.threaded) { this.threaded = false; this.bare = h.id; } if (h.theirs && n) this.theirsT = 0; if (h.joined && n) { const c = hue3(h.hue), at = h.poly[0]!; for (const m of [1, -1]) { this.bursts.add(B.flash, m * at.x, m * at.y, GOLD, 0.7, 0.6, 2.2); this.bursts.embers(m * at.x, m * at.y, c, 30, 2.6, 0.8); } this.wave(h.c.x, h.c.y, 0.7); } if (n && !h.theirs) { this.kick -= 0.05 + 0.03 * Math.min(n, 10); this.motes?.u.uHot.value.set(...hue3(h.hue)); } break; }
       case 'catch': { const c = hue3(e.hue), s = 0.42 + 0.03 * Math.min(e.n, 10); this.bursts.add(B.catch_, e.at.x, e.at.y, c, s, 0.45, 1.4); break; }
@@ -157,7 +159,7 @@ export class Renderer implements RendererLike {
       case 'spark': this.bursts.add(B.pick, e.from.x, e.from.y, hue3(e.hue), 1, 0.4, 0.7); break;
       case 'thorn': this.bursts.add(B.thorn, e.pos.x, e.pos.y, hue3(e.hue), 1, 0.4, 1.1); this.bursts.embers(e.pos.x, e.pos.y, hue3(e.hue), 10, 1.8, 0.4); break;
       case 'saved': this.broken = false; this.floodT = 0; this.floodAt = { ...e.pos }; this.drain = this.iris = 1; this.wave(e.pos.x, e.pos.y, 1.4); this.kick += 0.3; break;
-      case 'phase': { const from = this.ph; this.ph = e.phase; if (e.phase === 'over') this.ember = { ...this.me }; if (e.phase !== 'play') break; if (from === 'down') this.broken = true; else if (from !== 'title') this.reset(); break; }
+      case 'phase': { const from = this.ph; this.ph = e.phase; if (e.phase === 'over') this.ember = { ...this.me }; if (e.phase === 'title' && from !== 'title') this.reset(); if (e.phase !== 'play') break; if (from === 'down') this.broken = true; else if (from !== 'title') this.reset(); break; }
       case 'full': this.bursts.add(B.flash, this.me.x, this.me.y, GOLD, 1.5, 1.2, 3.6); this.bursts.embers(this.me.x, this.me.y, [1, 0.8, 0.5], 60, 2.6, 1.2); this.wave(this.me.x, this.me.y, 0.8); this.kick += 0.35; break;
       case 'gift': this.bursts.add(B.flash, e.pos.x, e.pos.y, GOLD, 1.6, 1.4, 4); this.bursts.embers(e.pos.x, e.pos.y, [1, 0.78, 0.42], 90, 3.2, 1.6); this.wave(e.pos.x, e.pos.y, 0.9); break;
       case 'pair': this.whipLine(e.a, e.b, SILVER, 1.5, 0.35); break;
@@ -188,7 +190,7 @@ export class Renderer implements RendererLike {
   private reset(): void {
     for (const m of this.mem.values()) this.free.push(m.row); this.mem.clear(); for (const p of this.pits.values()) { this.loops.drop(p.row); this.rows.push(p.row); } this.pits.clear();
     for (const q of this.traps) { this.loops.drop(q.row); this.rows.push(q.row); } this.traps.length = 0; for (const q of this.rivals) { q.id = -1; q.k = 0; } this.scrapT = 9; this.wellHeat = 0; this.wellK = this.wellK > 0 && this.level === 2 ? 1 : 0;
-    this.bursts.clear(); this.later.length = 0; this.flicks.length = 0; for (const h of this.frame.uHits.value) h.z = 99; this.broken = false; this.lit = -1;
+    this.bursts.clear(); this.calm.clear(); this.later.length = 0; this.flicks.length = 0; for (const h of this.frame.uHits.value) h.z = 99; this.broken = false; this.lit = -1;
     this.hurt = this.hold = this.tornT = this.whipT = this.painT = this.shardT = this.floodT = 9; this.blazeK = this.drain = this.iris = this.overK = this.one = this.flash = this.danger = this.slowK = this.blink = this.warmth = this.chordOn = this.outK = this.full = this.rise = this.endHot = this.gifts = this.born = this.hintA = 0;
     this.threaded = false; this.bare = -1; this.passT = 9; this.back = 0; this.cosAt = this.formS = -1; this.unfold = 1; this.leap.u.uG.value.z = 9; this.cosX = this.cosY = 0; this.round.u.uAge.value = 9;
     this.kick = this.sx = this.sy = this.svx = this.svy = this.camK = this.camV = 0; this.lx = this.ly = 0;
@@ -223,7 +225,7 @@ export class Renderer implements RendererLike {
 
     this.lines.begin(); this.whips.begin(); this.glints.b.begin(); this.grains.b.begin();
     this.full = damp(this.full, play && view.full >= 1 ? 1 : 0, 7, dt); this.rise = damp(this.rise, play ? clamp(view.full) : 0, 5, dt); this.twins = view.twist === 'mirror'; this.gifts = damp(this.gifts, (this.twins || view.gifts.includes('elsewhere')) && play ? 1 : 0, this.twins ? 9 : 4, dt);
-    this.drawn(view, dt, play, fade); this.dark(view, dt, fade, o); this.sun(view, dt, gt, o); this.others(view, dt, fade); this.pitfall(view, gt); this.crowd(view, dt, gt, fade); this.jewels(view, dt, (1 - smooth(0, 0.08, o)) * (1 - smooth(0, 0.6, this.overK))); this.stars(view, o); this.burning(view, dt, play, fade); this.lights(view, dt, play, fade);
+    this.drawn(view, dt, play, fade); this.dark(view, dt, fade, o); this.sun(view, dt, gt, o); this.others(view, dt, fade); this.pitfall(view, gt); this.crowd(view, dt, gt, fade); this.jewels(view, dt, (1 - smooth(0, 0.08, o)) * (1 - smooth(0, 0.6, this.overK))); this.stars(view, o); this.burning(view, dt, play, fade); this.lights(view, dt, play, fade); this.calm.update(view, dt, fade);
     this.lines.end(); this.whips.end(); this.glints.b.end(this.glints.mesh); this.grains.b.end(this.grains.mesh); this.bursts.update(dt * tf); this.lens(view); this.round.update(this.gl, dt * Math.max(tf, 0), (1 - smooth(0.1, 0.5, o)) * (TILE.on ? 1 : 0));
 
     if (this.motes) { const m = this.motes.u; m.uTint.value.set(W[0], W[1], W[2]); m.uGain.value = (1 - 0.8 * smooth(0.2, 0.8, o)) * (1 - 0.6 * this.overK); m.uMe.value.set(this.me.x, this.me.y, head.vel.x * fade * 0.6, head.vel.y * fade * 0.6); this.motes.place(19600); m.uWay.value = tf < 0 ? -1 : 1; if (dt > 0) this.motes.step(this.gl, this.still ? dt * Math.abs(tf) : dt * (0.35 + 0.65 * slow)); }

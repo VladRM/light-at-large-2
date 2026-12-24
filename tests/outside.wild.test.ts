@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DARK, Game, GROW, LAST } from '../src/outside/game.ts';
+import { CALM, DARK, GIANT, Game, GROW, LAST } from '../src/outside/game.ts';
 import { crosses, dist } from '../src/outside/geometry.ts';
 import { levelAt } from '../src/outside/levels.ts';
 import { SIZE, type Body, type GameEvent, type Vec } from '../src/outside/types.ts';
@@ -202,6 +202,52 @@ describe('Still', () => {
   });
 });
 
+describe('Still: stillness is spent and earned', () => {
+  /** in play, everybody far off and harmless, nobody else comes, your stillness whole */
+  function quiet(act = 1) { const r = arena(STILL, act), v = r.g.view; Object.assign(r.g, { flow: () => {}, queue: [] }); for (const o of v.bodies) hold(o, -8, 4); fly(r.g, [{ x: 4, y: -3 }], 9); clearLine(r.g); wait(r.g, 0.5, safe(r.g)); v.calm = 1; v.spent = false; wait(r.g, 0.6, () => { v.safe = 5; v.calm = 1; }); r.events.length = 0; return r; }
+  const calls = (e: GameEvent[]) => of(e, 'calm').map((q) => q.now);
+  /** seconds until it is spent */
+  const spend = (g: Game, each: () => void = safe(g)) => { let t = 0; expect(until(g, () => g.view.spent, 30, () => { t += DT; each(); })).toBe(true); return t; };
+  test('about three seconds of rest, then time runs on by itself, without a jolt', () => {
+    const { g, events } = quiet(), v = g.view, t = spend(g); expect(t).toBeGreaterThan(2.7); expect(t).toBeLessThan(3.4); expect(calls(events)).toEqual(['low', 'out']); expect(v.flow).toBeLessThan(0.1);
+    let last = v.flow, most = 0, half = 0; for (let q = 0; q < 1; q += DT) { v.safe = 5; g.update(DT); most = Math.max(most, v.flow - last); last = v.flow; if (v.flow < 0.45) half += DT; }
+    expect(v.flow).toBeGreaterThan(0.85); expect(most).toBeLessThan(0.08); expect(half).toBeGreaterThan(0.15); expect(half).toBeLessThan(0.5);
+    wait(g, 3, safe(g)); expect([v.calm, v.spent]).toEqual([0, true]); // resting gives nothing back
+  });
+  test('creeping spends as much as it slows the world', () => {
+    const { g } = quiet(), v = g.view; let won = 0; const a = { t: 0 }; g.setTarget(4, -3); const t = spend(g, () => { v.safe = 5; for (const o of v.bodies) hold(o, -8, 4); a.t += DT; won += DT * (1 - v.flow); g.setTarget(4 + 1.4 * Math.cos(a.t * 1.6), -3 + 1.4 * Math.sin(a.t * 1.6)); });
+    expect(t).toBeGreaterThan(3.2); expect(won).toBeLessThan(CALM.time * 1.25); // whatever way it is spent, the world waits for no more than that
+  });
+  test('loops give it back: one a little, three all of it', () => {
+    for (const [n, low, high] of [[1, 0.2, 0.45], [2, 0.5, 0.8], [3, 0.95, 1]] as const) {
+      const { g, events } = quiet(), v = g.view, x = g as unknown as { collapse(dt: number): void; hollow(poly: Vec[], set: Body[], out: boolean, ghost: boolean): void }; v.bodies.slice(0, n).forEach((b, i) => { b.mate = -1; hold(b, 6 + i * 0.1, 3); });
+      v.calm = 0; v.spent = true; x.hollow(circle({ x: 6, y: 3 }, 1, 1), v.bodies.slice(0, n), false, false); for (let i = 0; i < 120; i++) x.collapse(DT);
+      expect(v.calm).toBeGreaterThanOrEqual(low); expect(v.calm).toBeLessThanOrEqual(high); expect(v.spent).toBe(v.calm < CALM.back); expect(calls(events)).toEqual(n === 1 ? [] : [n === 3 ? 'full' : 'back']);
+    }
+  });
+  test('once spent, stopping works again only when enough has come back; flying brings it slowly', () => {
+    const { g } = quiet(), v = g.view; spend(g); wait(g, 0.8, safe(g)); v.calm = CALM.back - 0.05; wait(g, 0.5, safe(g)); expect(v.spent).toBe(true); expect(v.flow).toBeGreaterThan(0.85);
+    v.calm = 0; let t = 0; const swing = () => { v.safe = 5; t += DT; for (const o of v.bodies) hold(o, -8, 4); g.setTarget(4 + 3 * Math.cos(t * 3), 3 * Math.sin(t * 3)); }; wait(g, 3, swing); expect(v.calm).toBeGreaterThan(0.08); expect(v.calm).toBeLessThan(0.2);
+    expect(until(g, () => !v.spent, 12, swing)).toBe(true); g.setTarget(v.head.pos.x, v.head.pos.y); wait(g, 0.7, safe(g)); expect(v.flow).toBeLessThan(0.1);
+  });
+  test('nothing is spent while you choose, between rounds, in the last breath and in the last act; every act begins with all of it', () => {
+    const { g } = quiet(), v = g.view, x = g as unknown as { rest: number; begin(act: number): void };
+    v.calm = 0.5; x.rest = 99; wait(g, 1, safe(g)); expect(v.calm).toBe(1); x.rest = -1;
+    v.calm = 0.5; v.choosing = true; wait(g, 1, safe(g)); expect(v.calm).toBe(1); v.choosing = false;
+    v.calm = 0.5; v.phase = 'down'; v.breath = 1; wait(g, 1); expect(v.phase).toBe('down'); expect(v.calm).toBe(0.5); v.phase = 'play'; v.breath = 0;
+    v.calm = 0; v.spent = true; x.begin(2); expect([v.calm, v.spent]).toEqual([1, false]);
+    const last = make(STILL, LAST); last.g.act(); wait(last.g, 2); expect(last.g.view.calm).toBe(1);
+  });
+  test('flying back works without any stillness, dawdling there does not', () => {
+    const { g, events } = quiet(), v = g.view; fly(g, [{ x: -4, y: -3 }], 9); v.calm = 0; v.spent = true; const none = () => { v.safe = 5; v.calm = 0; v.spent = true; };
+    fly(g, [{ x: -1, y: -3 }], 9, none); expect(of(events, 'rewind').map((e) => e.on)).toEqual([true]);
+    fly(g, [{ x: 1, y: -3 }], 2, none); expect(v.back).toBeLessThan(0.1); expect(of(events, 'rewind').at(-1)!.on).toBe(false);
+  });
+  test('dawdling on the way back spends it like standing', () => {
+    const { g } = quiet(), v = g.view; fly(g, [{ x: -4, y: -3 }], 9); v.calm = 1; fly(g, [{ x: -1, y: -3 }], 2); expect(v.calm).toBeLessThan(0.75);
+  });
+});
+
 /** The Dark: all eight of you out */
 function dark(act = 0, seed = 1) {
   const r = make(DARKL, act, seed), g = r.g, v = g.view;
@@ -360,7 +406,7 @@ describe('Larger', () => {
   });
   test('a hit makes you smaller, never smaller than at the start of the act', () => {
     const { g, them } = larger(2), v = g.view, b = them[0]!;
-    inner(g).pending = 1; wait(g, 2, safe(g));
+    inner(g).pending = 2; wait(g, 3, safe(g));
     const grown = v.scale;
     expect(grown).toBeGreaterThan(2.2);
     let last = grown;
@@ -431,6 +477,24 @@ describe('Larger', () => {
     expect(v.scale).toBeGreaterThanOrEqual(1);
     expect(v.scale).toBeGreaterThanOrEqual(top);
     expect(v.scale).toBeLessThanOrEqual(6);
+  });
+  /** the bodies which could hurt you */
+  const peers = (g: Game) => g.view.bodies.filter((b) => !b.gift && b.falling < 0 && b.size >= GROW.small).length;
+  test('after a leap you can look round: only dust for a while; you are told what you are as the leap ends, before you choose', () => {
+    const { g, events } = make(LARGER), v = g.view, x = g as unknown as { begin(act: number): void }; g.act(); wait(g, 3, safe(g)); inner(g).pending = GROW.act[0]!; const t = { said: 0, chose: 0 };
+    expect(until(g, () => v.choosing, 20, () => { safe(g)(); if (!t.said && of(events, 'text').some((e) => e.text === 'You are a stone.')) t.said = v.scale; })).toBe(true); wait(g, 0.1, safe(g)); if (!t.said && of(events, 'text').some((e) => e.text === 'You are a stone.')) t.said = v.scale; expect(t.said).toBeGreaterThan(0.99);
+    v.bodies = []; v.choosing = false; x.begin(1); for (let q = 0; q < GROW.settle - 0.1; q += DT) { safe(g)(); g.update(DT); expect(peers(g)).toBe(0); } wait(g, 3, safe(g)); expect(peers(g)).toBeGreaterThan(0); expect(of(events, 'text').filter((e) => e.text === 'You are a stone.')).toHaveLength(1);
+  });
+  test('at each third of a size a light comes back, and as dust and as a star a ring closes in', () => {
+    for (const act of [0, 1, 3]) {
+      const { g, events } = arena(LARGER, act), v = g.view; v.lives = 1; const at = () => events.filter((e) => e.type === 'heal').length, was = at(); inner(g).pending = GROW.act[act]! * 0.15 - inner(g).grew; wait(g, 3, () => { v.safe = 5; v.blaze = 0; }); expect(at()).toBe(was);
+      const come = () => of(events, 'spawn').length, n = come(); inner(g).pending = GROW.act[act]! * 0.36 - inner(g).grew; wait(g, 2, safe(g)); expect(at()).toBe(was + 1); expect(v.lives).toBe(2); if (GROW.ring[act]) expect(come()).toBeGreaterThanOrEqual(n + GROW.ring[act]!);
+      inner(g).pending = GROW.act[act]! * 0.72 - inner(g).grew; wait(g, 4, safe(g)); expect(at()).toBe(was + 2);
+    }
+  });
+  test('giants come one after the other, not all at once', () => {
+    const { g } = make(LARGER, 3), v = g.view, big = () => v.bodies.filter((b) => b.size > GROW.large && b.falling < 0).length; g.act(); wait(g, 7, () => { v.safe = 5; g.setTarget(v.head.pos.x, v.head.pos.y); }); const p = () => inner(g).grew / GROW.act[3]!;
+    if (p() < GIANT.from[3]!) expect(big()).toBe(0); inner(g).pending = GROW.act[3]! * 0.25 - inner(g).grew; wait(g, 6, safe(g)); expect(p()).toBeLessThan(GIANT.second[3]!); expect(big()).toBeLessThanOrEqual(1); inner(g).pending = GROW.act[3]! * 0.7 - inner(g).grew; expect(until(g, () => big() === 2, 14, safe(g))).toBe(true);
   });
   test('the last loop round the giant wins', () => {
     const { g, events } = make(LARGER, LAST), v = g.view;

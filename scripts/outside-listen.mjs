@@ -23,7 +23,7 @@ async function render({ sec, script, from, next = 0, only = '', level = 0, style
   const ev = (e) => { log.push([+ctx.currentTime.toFixed(3), e.type, e.hollow ? (e.hollow.out ? 'out ' : '') + e.hollow.total : e.n ? e.n + (e.chain ? 'x' + e.chain : '') + (e.out ? ' out' : '') : e.count ?? e.lost ?? e.index ?? '', score.voices.length]); const a = performance.now(); try { score.onEvent(e); } catch (x) { errs.push(e.type + ': ' + x.message); } cost += performance.now() - a; };
   let view, tick;
   if (script) {
-    view = { phase: 'title', time: 0, phaseT: 0, slow: 1, act: 0, choosing: false, head: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, hue: 0 }, line: [], lineLen: 0, reach: 7.5, beads: [], loose: [], bodies: [], hollows: [], stars: [], chord: { ready: true, wait: 1, count: 0, fly: -1 }, you: 1, best: 0, blaze: 0, blazeOf: 0, breath: 0, breaths: 1, lives: 3, most: 3, top: 1, sparks: [], level: 0, twist: 'none', sight: { head: 0, line: 0 }, flares: [], well: null, others: [], zoom: 1, tile: null, flow: 1, back: 0, will: null, scale: 0, full: 0, safe: 0, chain: 0, danger: 0, gifts: [], hint: null, target: { x: 0, y: 0 }, one: 0, ...init };
+    view = { phase: 'title', time: 0, phaseT: 0, slow: 1, act: 0, choosing: false, head: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, hue: 0 }, line: [], lineLen: 0, reach: 7.5, beads: [], loose: [], bodies: [], hollows: [], stars: [], chord: { ready: true, wait: 1, count: 0, fly: -1 }, you: 1, best: 0, blaze: 0, blazeOf: 0, breath: 0, breaths: 1, lives: 3, most: 3, top: 1, sparks: [], level: 0, twist: 'none', sight: { head: 0, line: 0 }, flares: [], well: null, others: [], zoom: 1, tile: null, flow: 1, back: 0, calm: 1, spent: false, will: null, scale: 0, full: 0, safe: 0, chain: 0, danger: 0, gifts: [], hint: null, target: { x: 0, y: 0 }, one: 0, ...init };
     const q = script.slice().sort((a, b) => a[0] - b[0]);
     tick = (dt) => {
       for (const h of view.hollows) h.age += dt;
@@ -134,7 +134,7 @@ const scenarios = {
   beds: { sec: 122, script: [...go(0), ...BEDS.map(([, set], i) => [2 + i * 10, { set: { chain: 0, slow: 1, danger: 0, full: 0, choosing: false, ...set } }])] },
   union: { sec: 22, from: 5, union: true },
   ...Object.fromEntries([1, 2, 3].flatMap((level) => [['union' + level, { sec: 26, from: 5, level, union: true }], ...[1, 3, 4].map((m) => [`real${level}${m}`, { sec: 45, from: m, level, seed: 4 + m }])])),
-  ...Object.fromEntries([4, 5, 6, 7, 8].flatMap((level) => [['union' + level, { sec: 45, from: 5, level }], ...(level === 6 ? [0] : [0, 1, 2, 3, 4]).map((m) => [`real${level}${m}`, { sec: 45, from: m, level, seed: 4 + m }])])),
+  ...Object.fromEntries([4, 5, 6, 7, 8].flatMap((level) => [['union' + level, { sec: 45, from: 5, level }], ...(level === 6 ? [0, 1, 2] : [0, 1, 2, 3, 4]).map((m) => [`real${level}${m}`, { sec: 45, from: m, level, seed: 4 + m }])])),
   next: { sec: 40, from: 5, level: 0, union: true, next: 24 }, nextwell: { sec: 40, from: 5, level: 1, union: true, next: 24 },
   bed: { sec: 40, from: 3, solo: true },
   ...Object.fromEntries([0, 1, 2, 3, 4].map((m) => ['play' + m, { sec: 40, from: m }])),

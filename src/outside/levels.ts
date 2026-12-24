@@ -1,7 +1,7 @@
 import type { Twist } from './types.ts';
 
 /** k kin, s swift, h heavy, p a pair, z sleeper, X an Other, o a ring closing in with you full, O a larger ring, * a gift in the middle. The next group comes when at most two are left. */
-export interface Act { waves: string[]; speed: number; /** 'dark': the light you hunt */ light?: { lives: number; style: 'slow' | 'plain' | 'good'; speed: number; /** from how far it shies away */ wary: number } }
+export interface Act { waves: string[]; speed: number; /** 'mirror': said when it begins */ say?: string; /** 'dark': the light you hunt */ light?: { lives: number; style: 'slow' | 'plain' | 'good'; speed: number; /** from how far it shies away */ wary: number } }
 export interface Level { name: string; /** the name its best is kept under, if not its number */ key?: string; line: string; twist: Twist; acts: Act[]; /** said at its start; at its last loop; at its end */ first: string[]; last: string[]; end: string }
 
 const END: Act = { waves: [], speed: 0 };
@@ -62,7 +62,7 @@ export const LEVELS: Level[] = [
     ],
   },
   {
-    name: 'Still', line: 'Time moves when you move.', twist: 'still', first: ['Time moves when you move.', 'Fly back along your line, and it runs back.'], last: ['Nobody left.', 'Be still.'], end: 'There was only ever now.',
+    name: 'Still', line: 'Time moves when you move.', twist: 'still', first: ['Time moves when you move.', 'Stillness runs out. Whom you take gives it back.'], last: ['Nobody left.', 'Be still.'], end: 'There was only ever now.',
     acts: [
       { waves: ['kkkkk', 'kkkkkkk'], speed: 4.5 },
       { waves: ['kkkkkkkks', 'kkkkkkkkss', 'kkkkkkkkkkss'], speed: 5.2 },
@@ -74,11 +74,15 @@ export const LEVELS: Level[] = [
   },
   {
     name: 'The Mirror', key: 'mirror', line: 'You are two lights at once.', twist: 'mirror', first: ['You are both of these lights.', 'Half a circle is enough.'], last: [], end: 'There was only one of you.',
-    acts: [{ waves: ['zzz', 'kkkk', 'kkkkk', 'kkkkkk', 'kkkkkks', 'ppkkkk', 'kkkkkkks', 'kkkkkkkkss', 'hkkkkkkkkks'], speed: 2 }],
+    acts: [
+      { waves: ['zzz', 'kkkk', 'kkkkk', 'kkkkkk', 'kkkkkkk', 'kkkkkkkk'], speed: 2 },
+      { waves: ['kkkks', 'ppkk', 'kkkkkkk', 'kkkkkss', 'pppk', 'ppkkkkss'], speed: 2.2, say: 'Round 2 of 3. Sharp ones, and pairs.' },
+      { waves: ['hkkkkk', 'O', 'hppkkks', 'kkkkkkkk', 'kkkkkkss', 'hhpkkkkkss'], speed: 2.35, say: 'Round 3 of 3. They close in on both of you.' },
+    ],
   },
   {
     name: 'Larger', line: 'Whom you take makes you larger.', twist: 'scale', first: ['You are a grain of dust.', 'Whom you take makes you larger.'], last: ['Only one is left, and it is everything.', 'Go round it.'], end: 'The largest was the smallest.',
-    acts: [{ waves: [], speed: 2.4 }, { waves: [], speed: 2.5 }, { waves: [], speed: 3 }, { waves: [], speed: 3.8 }, { waves: [], speed: 4.4 }, END],
+    acts: [{ waves: [], speed: 2.2 }, { waves: [], speed: 2.25 }, { waves: [], speed: 2.75 }, { waves: [], speed: 3.6 }, { waves: [], speed: 4.3 }, END],
   },
 ];
 /** Not in the list: only by address (?level=8), opened by nothing and opening nothing. */
@@ -99,6 +103,8 @@ export const TRIALS: Level[] = [
 export const levelAt = (n: number): Level => (n < LEVELS.length ? LEVELS[n]! : TRIALS[n - LEVELS.length]!);
 /** whose music it has, as an index into the scores of audio/: they are in the order of the first eight levels, The Dark still at 6. The Mirror has none of its own and sounds like First Light. */
 export const scoreOf = (n: number): number => { const t = levelAt(n).twist; return t === 'mirror' ? 0 : t === 'dark' ? 6 : n; };
+/** how far its music has come in an act: The Mirror has three, which climb through all that First Light has */
+export const musicOf = (n: number, act: number): number => (levelAt(n).twist === 'mirror' ? [0, 2, 4][act] ?? 4 : act);
 export const TRIED = LEVELS.length + TRIALS.length - 1;
 /** 'Larger': what you are in each act, and how large, as a power of ten in metres at its start; the last is where it ends */
 export const SCALES = [{ name: 'a grain of dust', ten: -5 }, { name: 'a stone', ten: -1 }, { name: 'a moon', ten: 6 }, { name: 'a star', ten: 9 }, { name: 'a galaxy', ten: 20 }, { name: 'everything', ten: 26 }];

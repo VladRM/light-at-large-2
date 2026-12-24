@@ -58,11 +58,18 @@ space, time, self and size.
 6. **Still** (time) · Time runs as fast as you fly (`flow`): at rest all is still and you can think. Fly back along your own line
    and time runs backwards (`back`): the dark ones return to where they were, your line comes in, and nothing can hurt you
    meanwhile. Lights you lost stay lost. Last act: do nothing at all for a moment.
+   Waiting was the best way to play ("motivated to wait more than necessary"), so stillness runs out (`CALM`, `View.calm` 1..0): about
+   3 s of full rest, spent in real time by as much as the world is slowed, so creeping is no way round. Whom you take gives it back
+   (a loop of three nearly all of it), flying only a little. Empty, time runs on by itself, and stopping works again from 0.4 on. Flying back
+   along your line always works, dawdling there does not. Nothing is spent between rounds, while you choose a gift, in the last breath
+   and in the last act; every round begins full. You see it as a ring of light round your head that shortens (`render/Calm.ts`): pale blue,
+   warm when little is left, undone when it is out, with a mark where stopping works again; gone when full and flying.
 7. **The Mirror** (self) · You are two lights, the head and a twin at (-x, -y), each with a line; one pointer moves both. Every loop closes twice. When your head
    reaches the twin's line the two halves join into one shape round the middle, so half a circle there is enough. Never within 0.8 of
    the middle, where the two lights meet. Most dark ones appear in the middle and wait, torn between the two of you, until a light comes
-   near or 10 s have passed; the rest hunt from the edges. One round of nine groups
-   (`MIRROR` in game.ts), no gifts. It sounds like First Light. It took the place of The Dark, so its best is kept under a key of its
+   near or 10 s have passed; the rest hunt from the edges. Three rounds of six groups
+   (`MIRROR` in game.ts), a short breath and a light back between them, no gifts: the first to learn on, then sharp ones and pairs, then
+   heavy ones and a ring that closes in on both of you. It sounds like First Light, and climbs through all of it (`musicOf`). It took the place of The Dark, so its best is kept under a key of its
    own (`Level.key`).
 8. **Larger** (size) · Whom you take makes you larger, so the world shrinks round you. Dust is taken in passing, your equals by a
    loop, giants by a long one, until you have outgrown them. From a grain of dust (10^-5 m) to everything (10^26 m) in five
@@ -70,8 +77,11 @@ space, time, self and size.
    "Fun but not hard enough", so the giants act (`GIANT`): one aims (a red line, about a second), hurls itself at where you were
    and breaks your line if it passes over it, then lies dazed for 1.7 s: go round it now. Each scale adds something. Dust: no
    giants. Stone: one that lunges. Moon: two smaller ones come off it where it lands. Star: two giants, and what comes off is
-   sharp. Galaxy: they often lunge twice. It takes longer to outgrow each scale (`GROW.act` 2.4 2.4 3 4.8 7), and every new
+   sharp. Galaxy: they often lunge twice. It takes longer to outgrow each scale (`GROW.act`), and every new
    scale gives one light back. After a hit dust stays dust: when it grew back into enemies there were up to 50 of them.
+   "Too fast, more time in each size": `GROW.act` went from 2.4 2.4 3 4.8 7 to 4 4.4 5.4 8.4 12. After a leap there is only dust for 3 s
+   (`settle`), then what a scale adds comes one after the other: sharp ones, the first giant, the second (`sharp`, `from`, `second`). As dust and as a
+   star a ring closes in after a third (`ring`). A light comes back at each third, a touch costs less, and the dark ones are a little slower.
 
 ## Not in the list: The Dark (`?level=8` only; `TRIALS` in levels.ts, `DARK` in game.ts)
 It was the seventh level until The Mirror took its place. It opens and saves nothing.
@@ -88,6 +98,7 @@ Last act: nobody hunts, let it go round you.
 
 ## The end
 Nobody left. "Go round once more." `one` runs 0..1, all becomes one light. "There was never an outside."
+A click then goes on to the next level; after the last one in the list (Larger) it goes to the main menu. After a lost run it begins again at once.
 
 ## Measured (bots that know the lesson and all gifts, 60 runs each; share of runs won)
 | | good (practised) | plain | slow (clumsy) |
@@ -97,10 +108,13 @@ Nobody left. "Go round once more." `one` runs 0..1, all becomes one light. "Ther
 | The Well | 35 % | 33 % | 8 % |
 | The Other | 40 % | 43 % | 8 % |
 | No Edge | 72 % | 72 % | 28 % |
-| Still | 42 % | 35 % | 18 % |
-| The Mirror | 100 % | 83 % | 82 % |
-| Larger (100 runs) | 19 % | 29 % | 3 % |
+| Still (100 runs) | 49 % | 43 % | 20 % |
+| The Mirror (100 runs) | 84 % | 57 % | 47 % |
+| Larger (100 runs) | 23 % | 28 % | 1 % |
 | The Dark, not in the list (40 runs) | 95 % | 90 % | 45 % |
-A won run lasts about 2 minutes. A very first run of First Light (with the lesson) is easier: plain won about 80 %. The bots see
+A won run lasts about 2 minutes, of Larger about 4 (45 to 50 s as dust and as a stone, about 40 as the moon, 45 as a star, 60 as a galaxy).
+In Still two more styles stop to look: `brief` for a moment, `wait` for as long as anything is left. 100 runs each: `brief` wins 55 % (165 s),
+`wait` 46 % (232 s). `FREE=1` measures Still without the limit.
+A very first run of First Light (with the lesson) is easier: plain won about 80 %. The bots see
 Night better than a person does (they react at once to whatever is faintly visible), so Night is harder than its numbers.
 The same goes for No Edge: a bot is never confused by the copies. In The Dark the bots play the pack and a slowed-down bot flies the light.
