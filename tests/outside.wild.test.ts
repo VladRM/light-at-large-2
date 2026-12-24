@@ -508,3 +508,15 @@ describe('Larger', () => {
     expect(until(g, () => v.phase === 'end', 12, () => { expect(v.scale).toBeLessThanOrEqual(6); })).toBe(true);
   });
 });
+
+describe('the last one of a level is only for your loop', () => {
+  for (const level of [LARGER, 3]) test(`${levelAt(level).name}: a spark left over does not take it`, () => {
+    const { g } = make(level, LAST), v = g.view; g.act(); wait(g, 1); const b = v.bodies[0]!; expect(b).toBeTruthy();
+    for (let i = 0; i < 4; i++) v.sparks.push({ id: 9000 + i, pos: { x: b.pos.x + 1, y: b.pos.y + i * 0.2 }, vel: { x: 0, y: 0 }, hue: 0.1, age: 0 });
+    wait(g, 4, safe(g)); expect(v.bodies[0]).toBe(b); expect(v.sparks.length).toBe(0); expect(v.one).toBe(0);
+  });
+  test('Larger: were it ever gone, it comes back, and the level can be won', () => {
+    const { g } = make(LARGER, LAST), v = g.view; g.act(); wait(g, 1); v.bodies = []; wait(g, 1); expect(v.bodies.length).toBe(1); expect(v.bodies[0]!.size).toBe(4.4);
+    v.beads = []; fly(g, circle({ x: 0, y: 0 }, 4.7, 1.3), 9); expect(v.one).toBeGreaterThan(0); expect(until(g, () => v.phase === 'end', 12)).toBe(true);
+  });
+});

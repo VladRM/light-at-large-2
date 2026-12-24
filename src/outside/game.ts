@@ -116,7 +116,7 @@ export class Game {
   private within(p: Vec, poly: Vec[]): Vec | null { for (const w of this.ways) if (inside(w.x || w.y ? { x: p.x + w.x, y: p.y + w.y } : p, poly)) return w; return null; }
   private begin(act: number) {
     const v = this.view; v.act = act; v.phaseT = 0; this.waveIn = 0; this.emit({ type: 'act', index: act }); v.calm = 1; v.spent = false; const say = this.acts[act]?.say; if (say) { this.lines = []; this.say(say, 3, 0.2); } if (this.twin && act > this.startAt) this.mend(); if (v.twist === 'still' && act === 1) this.once('Fly back along your line, and it runs back.', 3.4, 0.4); if (v.twist === 'dark') { this.lit(act); return; } if (v.twist === 'scale') { this.grew = this.pending = 0; this.leaving = false; this.breedIn = 0.5; this.thirds = 0; this.waveT = 0; v.scale = act; if (act > 0 && act < LAST && act === this.startAt) this.grown(act, 0.2); if (act > this.startAt) this.mend(); }
-    if (act >= LAST) { this.queue = []; const [a, b] = levelAt(this.level).last; this.say(a!, 2.4, 0.8); this.say(b!, 60, 3); if (v.twist === 'other') { const o = this.rival(clamp(-v.head.pos.x, -5, 5), clamp(-v.head.pos.y, -2.5, 2.5), 1); o.calm = true; } if (v.twist === 'scale') { const b = this.add('heavy', 0, 0); b.size = 4.4; b.worth = 30; } return; } if (v.twist !== 'scale') this.wave();
+    if (act >= LAST) { this.queue = []; const [a, b] = levelAt(this.level).last; this.say(a!, 2.4, 0.8); this.say(b!, 60, 3); if (v.twist === 'other') { const o = this.rival(clamp(-v.head.pos.x, -5, 5), clamp(-v.head.pos.y, -2.5, 2.5), 1); o.calm = true; } if (v.twist === 'scale') this.largest(); return; } if (v.twist !== 'scale') this.wave();
   }
   private get acts() { return levelAt(this.level).acts; }
   private get novice() { return this.level === 0 && !this.known.lesson; }
@@ -294,6 +294,8 @@ export class Game {
     const R = SIZE[kind] * size, h = v.head.pos; let p = { x: 0, y: 0 }; for (let i = 0; i < 14; i++) { const q = this.rnd() * 2 - 1, e = this.rnd(); p = e < 0.32 ? { x: -FIELD.x - 0.3 - R, y: q * FIELD.y } : e < 0.64 ? { x: FIELD.x + 0.3 + R, y: q * FIELD.y } : { x: q * FIELD.x, y: (e < 0.82 ? 1 : -1) * (FIELD.y + 0.3 + R) }; if (dist(p, h) > 4.5 + R) break; }
     if (size < GROW.small) { p = { x: (this.rnd() * 2 - 1) * FIELD.x, y: (this.rnd() * 2 - 1) * FIELD.y }; } const b = this.add(kind, p.x, p.y); b.size = size; if (kind === 'heavy') { b.worth = 9; this.once('Too large. Not for long.', 2.8, 1); } this.emit({ type: 'spawn', pos: { ...b.pos }, kind });
   }
+  /** 'scale', last act: the only one left */
+  private largest() { const b = this.add('heavy', 0, 0); b.size = 4.4; b.worth = 30; }
   /** a light comes back */
   private mend() { const v = this.view; if (v.lives < v.most) { v.lives++; this.emit({ type: 'heal', pos: { ...v.head.pos }, lives: v.lives }); } }
   /** they all come at once, slowly, from every side */
@@ -395,7 +397,7 @@ export class Game {
   private shock(p: Vec, reach: number, k: number, stun: number) { for (const b of this.view.bodies) { if (b.falling >= 0 || b.gift) continue; const dx = b.pos.x - p.x, dy = b.pos.y - p.y, d = Math.hypot(dx, dy) || 1; if (d < reach) { const f = k * (1.15 - d / reach); b.vel.x = (dx / d) * f; b.vel.y = (dy / d) * f; b.stun = Math.max(b.stun, stun); b.tell = 0; b.dart = false; } } }
 
   // ---------------------------------------------------------------- the line
-  private count() { const v = this.view, n = v.beads.length + this.extra; v.you = v.will && v.phase !== 'title' ? v.bodies.reduce((q, b) => q + (b.falling < 0 ? 1 : 0), 0) : 1 + n; v.top = Math.max(v.top, v.you); v.reach = this.twin ? Math.min(MIRROR.most, MIRROR.reach + MIRROR.perBead * n) : Math.min(FEEL.most, FEEL.reach + FEEL.perBead * n) * (this.has('long') ? 1.4 : 1) + (this.learning && v.phase === 'play' ? 2 : 0) + (v.act >= LAST && v.phase === 'play' ? 5 : 0); }
+  private count() { const v = this.view, n = v.beads.length + this.extra; v.you = v.will && v.phase !== 'title' ? v.bodies.reduce((q, b) => q + (b.falling < 0 ? 1 : 0), 0) : 1 + n; v.top = Math.max(v.top, v.you); v.reach = this.twin ? Math.min(MIRROR.most, MIRROR.reach + MIRROR.perBead * n) : Math.min(FEEL.most, FEEL.reach + FEEL.perBead * n) * (this.has('long') ? 1.4 : 1) + (this.learning && v.phase === 'play' ? 2 : 0) + (v.act >= LAST && v.phase === 'play' ? 5 : 0); if (v.twist === 'scale' && v.act >= LAST) v.reach = Math.max(v.reach, 40); /* it is large: a wide circle round it must close too */ }
   private bead(p: Vec, hue: number) { const v = this.view; if (v.beads.length >= 90) this.extra++; else { v.beads.push({ pos: { ...p }, hue, age: 0 }); this.ease.push(0); } this.count(); }
   private space() { const v = this.view; return Math.min(FEEL.spacing, Math.max(0.02, (v.lineLen - 0.25) / Math.max(1, v.beads.length))); }
   private draw() { // the line as it is now, exactly as long as it may be
@@ -571,10 +573,10 @@ export class Game {
       if (old && d < FEEL.grab * 0.6) this.pick(l); else if (l.life <= 0) { v.loose.splice(v.loose.indexOf(l), 1); const b = this.add('kin', l.pos.x, l.pos.y, 0.3); b.was = true; b.hue = l.hue; b.worth = l.n; b.stun = 0.5; this.emit({ type: 'forget', pos: { ...l.pos }, hue: l.hue }); this.once(v.will ? 'What it loses is you again.' : 'What you lose forgets you.', 3); }
     }
   }
-  /** small lights which look for one more */
+  /** small lights which look for one more; the last one of a level is not for them, only for your loop */
   private fly(dt: number) {
     const v = this.view; for (const s of [...v.sparks]) {
-      s.age += dt; let to: Body | null = null, best = 1e9; for (const b of v.bodies) { if (b.falling >= 0 || b.gift || b.born < 0.6) continue; const d = dist(b.pos, s.pos); if (d < best) { best = d; to = b; } }
+      s.age += dt; let to: Body | null = null, best = 1e9; if (v.act < LAST) for (const b of v.bodies) { if (b.falling >= 0 || b.gift || b.born < 0.6) continue; const d = dist(b.pos, s.pos); if (d < best) { best = d; to = b; } }
       if (to && s.age > 0.18) { const k = 1 - Math.exp(-dt * 9), dx = to.pos.x - s.pos.x, dy = to.pos.y - s.pos.y, d = best || 1; s.vel.x += ((dx / d) * 13 - s.vel.x) * k; s.vel.y += ((dy / d) * 13 - s.vel.y) * k; } else { const f = Math.exp(-dt * 2); s.vel.x *= f; s.vel.y *= f; }
       s.pos.x += s.vel.x * dt; s.pos.y += s.vel.y * dt; if (to && best < 0.4) { this.grasp(to); v.sparks.splice(v.sparks.indexOf(s), 1); } else if (s.age > 3) v.sparks.splice(v.sparks.indexOf(s), 1);
     }
@@ -603,7 +605,7 @@ export class Game {
   }
   /** groups, gifts, acts */
   private flow(real: number) {
-    if (this.twin) { this.groups(real); return; } const v = this.view; if (v.act >= LAST) return; if (v.will) { if (this.rest >= 0) { if ((this.rest -= real) < 0) this.begin(v.act + 1); } else if (!this.alive && !v.loose.length) this.over(); return; } if (v.choosing) { const gone = v.time - this.offered; if (gone > 14 && !v.hint) { const b = v.bodies.find((q) => q.gift); if (b) v.hint = { pos: b.pos, r: 1.05, a: 0 }; } return; } if (v.hint && v.act > 0) v.hint = null;
+    if (this.twin) { this.groups(real); return; } const v = this.view; if (v.act >= LAST) { if (v.twist === 'scale' && !v.bodies.length) this.largest(); /* never nothing to go round */ return; } if (v.will) { if (this.rest >= 0) { if ((this.rest -= real) < 0) this.begin(v.act + 1); } else if (!this.alive && !v.loose.length) this.over(); return; } if (v.choosing) { const gone = v.time - this.offered; if (gone > 14 && !v.hint) { const b = v.bodies.find((q) => q.gift); if (b) v.hint = { pos: b.pos, r: 1.05, a: 0 }; } return; } if (v.hint && v.act > 0) v.hint = null;
     if (this.rest >= 0) { if ((this.rest -= real) < 0) { if (this.between) { this.between = false; this.waveIn++; this.wave(); } else { if (v.act === 0) this.known.lesson = true; this.begin(v.act + 1); } } return; }
     if (v.twist === 'scale') { if (!this.leaving || this.pending > 0.05) return; if (v.bodies.some((b) => !b.gift && b.falling < 0)) { this.pending = 1.5; return; } } const left = this.alive, W = this.waves, final = this.waveIn >= W.length - 1, busy = v.hollows.some((q) => q.state === 0) || v.loose.length > 0, gift = W[this.waveIn + 1] === '*';
     if (!final && (left === 0 || (left <= 2 && v.act > 0 && !gift)) && !busy) { this.waveIn++; this.wave(); } else if (final && left === 0 && !busy) { if (v.act < LAST - 1) this.offer(); else { this.rest = 1.1; } }
